@@ -9122,6 +9122,142 @@ test("idle-only delivery surfaces the daemon rejection code", async () => {
   await expect(result).rejects.toMatchObject({ code: "agent_busy", message: "agent_busy" });
 });
 
+test("conditional cancellation is capability-gated and returns structured outcomes", async () => {
+  const transport = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "conditional-cancel",
+    transportFactory: () => transport.transport,
+    reconnect: { enabled: false },
+  });
+  clients.push(client);
+  const connecting = client.connect();
+  transport.triggerOpen({ features: {} });
+  await connecting;
+
+  await expect(client.cancelAgentIfTurnMatches("agent-1", "turn-1")).rejects.toMatchObject({
+    code: "unsupported_operation",
+  });
+  expect(transport.sent).toHaveLength(0);
+
+  transport.triggerMessage(
+    wrapSessionMessage({
+      type: "status",
+      payload: {
+        status: "server_info",
+        serverId: "srv_conditional_cancel",
+        features: { agentTurnConditionalCancel: true },
+      },
+    }),
+  );
+
+  const cancelled = client.cancelAgentIfTurnMatches("agent-1", "turn-1");
+  const cancelledRequest = parseSentFrame(transport.sent.at(-1));
+  expect(cancelledRequest).toMatchObject({
+    type: "cancel_agent_request",
+    agentId: "agent-1",
+    expectedTurnId: "turn-1",
+  });
+  transport.triggerMessage(
+    wrapSessionMessage({
+      type: "cancel_agent_response",
+      payload: {
+        requestId: cancelledRequest.requestId,
+        agentId: "agent-1",
+        agent: null,
+        cancelledTurnId: "turn-1",
+        currentTurnId: null,
+        error: null,
+      },
+    }),
+  );
+  await expect(cancelled).resolves.toEqual({
+    status: "cancelled",
+    agentId: "agent-1",
+    cancelledTurnId: "turn-1",
+    currentTurnId: null,
+    agent: null,
+  });
+
+  const mismatch = client.cancelAgentIfTurnMatches("agent-1", "turn-1");
+  const mismatchRequest = parseSentFrame(transport.sent.at(-1));
+  transport.triggerMessage(
+    wrapSessionMessage({
+      type: "cancel_agent_response",
+      payload: {
+        requestId: mismatchRequest.requestId,
+        agentId: "agent-1",
+        agent: null,
+        currentTurnId: "turn-2",
+        errorCode: "turn_mismatch",
+        error: null,
+      },
+    }),
+  );
+  await expect(mismatch).resolves.toEqual({
+    status: "turn_mismatch",
+    agentId: "agent-1",
+    currentTurnId: "turn-2",
+    agent: null,
+  });
+
+  const idle = client.cancelAgentIfTurnMatches("agent-1", "turn-1");
+  const idleRequest = parseSentFrame(transport.sent.at(-1));
+  transport.triggerMessage(
+    wrapSessionMessage({
+      type: "cancel_agent_response",
+      payload: {
+        requestId: idleRequest.requestId,
+        agentId: "agent-1",
+        agent: null,
+        currentTurnId: null,
+        errorCode: "no_active_turn",
+        error: null,
+      },
+    }),
+  );
+  await expect(idle).resolves.toEqual({
+    status: "no_active_turn",
+    agentId: "agent-1",
+    currentTurnId: null,
+    agent: null,
+  });
+});
+
+test("legacy cancellation remains unchanged when the conditional feature is available", async () => {
+  const transport = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "legacy-cancel",
+    transportFactory: () => transport.transport,
+    reconnect: { enabled: false },
+  });
+  clients.push(client);
+  const connecting = client.connect();
+  transport.triggerOpen({ features: { agentTurnConditionalCancel: true } });
+  await connecting;
+
+  const cancellation = client.cancelAgent("agent-1");
+  const request = parseSentFrame(transport.sent.at(-1));
+  expect(request).toMatchObject({
+    type: "cancel_agent_request",
+    agentId: "agent-1",
+  });
+  expect(request).not.toHaveProperty("expectedTurnId");
+  transport.triggerMessage(
+    wrapSessionMessage({
+      type: "cancel_agent_response",
+      payload: {
+        requestId: request.requestId,
+        agentId: "agent-1",
+        agent: null,
+        error: null,
+      },
+    }),
+  );
+  await cancellation;
+});
+
 test("receipt lookup is gated on host capability and sends no delivery payload", async () => {
   const transport = createMockTransport();
   const client = new DaemonClient({

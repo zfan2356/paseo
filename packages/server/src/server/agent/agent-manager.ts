@@ -439,6 +439,11 @@ export type ActiveTurnSteerDispatchResult =
   | { status: "inactive" | "steered" }
   | { status: "replaced"; iterator: AsyncGenerator<AgentStreamEvent> };
 
+export type ConditionalAgentRunCancellationResult =
+  | { status: "cancelled"; cancelledTurnId: string }
+  | { status: "no_active_turn"; currentTurnId: null }
+  | { status: "turn_mismatch"; currentTurnId: string };
+
 function stripSteerOptions(options?: AgentSteerOptions): AgentRunOptions | undefined {
   if (!options) return undefined;
   const { clearPendingPermissions: _, ...runOptions } = options;
@@ -4385,6 +4390,38 @@ export class AgentManager {
   /** Stop the running turn. Nothing replaces it, so `onStop` listeners hear about it first. */
   cancelAgentRun(agentId: string): Promise<AgentRunCancellationResult> {
     return this.cancelRun(agentId, "stop");
+  }
+
+  cancelAgentRunIfTurnMatches(
+    agentId: string,
+    expectedTurnId: string,
+  ): Promise<ConditionalAgentRunCancellationResult> {
+    const cancellation = this.runForegroundMutation(agentId, async () => {
+      const agent = this.requireSessionAgent(agentId);
+      const currentTurnId = agent.activeForegroundTurnId ?? agent.activeTurnId;
+      if (!currentTurnId) {
+        return { status: "no_active_turn", currentTurnId: null } as const;
+      }
+      if (currentTurnId !== expectedTurnId) {
+        return { status: "turn_mismatch", currentTurnId } as const;
+      }
+
+      agent.pendingReplacement = false;
+      const result = await this.cancelAgentRunNow(agentId, "stop");
+      if (result.status === "refused") {
+        throw new AgentRunCancellationError(agentId, "stop");
+      }
+      if (result.status === "not_running") {
+        return { status: "no_active_turn", currentTurnId: null } as const;
+      }
+      return { status: "cancelled", cancelledTurnId: currentTurnId } as const;
+    });
+    this.pendingCancellations.set(agentId, cancellation);
+    return cancellation.finally(() => {
+      if (this.pendingCancellations.get(agentId) === cancellation) {
+        this.pendingCancellations.delete(agentId);
+      }
+    });
   }
 
   private async cancelRun(

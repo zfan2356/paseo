@@ -180,6 +180,128 @@ test("cancel_agent_request reports refusal only through its response", async () 
   ]);
 });
 
+test("conditional cancel reports the cancelled turn id", async () => {
+  const agentId = "11111111-1111-4111-8111-111111111111";
+  const messages: SessionOutboundMessage[] = [];
+  const getAgent = vi
+    .fn()
+    .mockReturnValueOnce({ id: agentId, provider: "codex", lifecycle: "running" })
+    .mockReturnValue(null);
+  const session = createSessionForTest({
+    messages,
+    agentManager: {
+      getAgent,
+      cancelAgentRunIfTurnMatches: vi.fn(async () => ({
+        status: "cancelled" as const,
+        cancelledTurnId: "turn-1",
+      })),
+    },
+  });
+
+  await session.handleMessage({
+    type: "cancel_agent_request",
+    agentId,
+    requestId: "cancel-conditional",
+    expectedTurnId: "turn-1",
+  });
+
+  expect(messages).toEqual([
+    {
+      type: "cancel_agent_response",
+      payload: {
+        requestId: "cancel-conditional",
+        agentId,
+        agent: null,
+        cancelledTurnId: "turn-1",
+        currentTurnId: null,
+        error: null,
+      },
+    },
+  ]);
+});
+
+test("conditional cancel reports a changed active turn without cancelling it", async () => {
+  const agentId = "11111111-1111-4111-8111-111111111111";
+  const messages: SessionOutboundMessage[] = [];
+  const getAgent = vi
+    .fn()
+    .mockReturnValueOnce({ id: agentId, provider: "codex", lifecycle: "running" })
+    .mockReturnValue(null);
+  const cancelAgentRunIfTurnMatches = vi.fn(async () => ({
+    status: "turn_mismatch" as const,
+    currentTurnId: "turn-2",
+  }));
+  const session = createSessionForTest({
+    messages,
+    agentManager: {
+      getAgent,
+      cancelAgentRunIfTurnMatches,
+    },
+  });
+
+  await session.handleMessage({
+    type: "cancel_agent_request",
+    agentId,
+    requestId: "cancel-mismatch",
+    expectedTurnId: "turn-1",
+  });
+
+  expect(cancelAgentRunIfTurnMatches).toHaveBeenCalledWith(agentId, "turn-1");
+  expect(messages).toEqual([
+    {
+      type: "cancel_agent_response",
+      payload: {
+        requestId: "cancel-mismatch",
+        agentId,
+        agent: null,
+        currentTurnId: "turn-2",
+        errorCode: "turn_mismatch",
+        error: null,
+      },
+    },
+  ]);
+});
+
+test("conditional cancel reports when no turn is active", async () => {
+  const agentId = "11111111-1111-4111-8111-111111111111";
+  const messages: SessionOutboundMessage[] = [];
+  const getAgent = vi
+    .fn()
+    .mockReturnValueOnce({ id: agentId, provider: "codex", lifecycle: "idle" })
+    .mockReturnValue(null);
+  const session = createSessionForTest({
+    messages,
+    agentManager: {
+      getAgent,
+      cancelAgentRunIfTurnMatches: vi.fn(async () => ({
+        status: "no_active_turn" as const,
+        currentTurnId: null,
+      })),
+    },
+  });
+
+  await session.handleMessage({
+    type: "cancel_agent_request",
+    agentId,
+    requestId: "cancel-idle",
+    expectedTurnId: "turn-1",
+  });
+
+  expect(messages).toEqual([
+    {
+      type: "cancel_agent_response",
+      payload: {
+        requestId: "cancel-idle",
+        agentId,
+        agent: null,
+        currentTurnId: null,
+        errorCode: "no_active_turn",
+        error: null,
+      },
+    },
+  ]);
+});
+
 test("legacy cancel_agent_request reports refusal through the activity log", async () => {
   const agentId = "11111111-1111-4111-8111-111111111111";
   const messages: SessionOutboundMessage[] = [];

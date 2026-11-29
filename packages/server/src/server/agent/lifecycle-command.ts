@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import {
   AgentRunCancellationError,
   type AgentRunCancellationResult,
+  type ConditionalAgentRunCancellationResult,
   type ManagedAgent,
 } from "./agent-manager.js";
 import type { StoredAgentRecord } from "./agent-storage.js";
@@ -14,6 +15,10 @@ export interface LifecycleAgentManager {
   getAgent(agentId: string): LifecycleAgentSnapshot | null;
   hasInFlightRun(agentId: string): boolean;
   cancelAgentRun(agentId: string): Promise<AgentRunCancellationResult>;
+  cancelAgentRunIfTurnMatches(
+    agentId: string,
+    expectedTurnId: string,
+  ): Promise<ConditionalAgentRunCancellationResult>;
   clearAgentAttention(agentId: string): Promise<void>;
   archiveAgent(agentId: string): Promise<{ archivedAt: string }>;
   archiveSnapshot(agentId: string, archivedAt: string): Promise<StoredAgentRecord>;
@@ -107,6 +112,34 @@ export async function cancelAgentRunCommand(
   }
 
   return { agent: result.agent, cancelled: result.cancelled };
+}
+
+export async function cancelAgentRunIfTurnMatchesCommand(
+  dependencies: Pick<AgentLifecycleCommandDependencies, "agentManager" | "logger">,
+  agentId: string,
+  expectedTurnId: string,
+): Promise<ConditionalAgentRunCancellationResult> {
+  const agent = dependencies.agentManager.getAgent(agentId);
+  if (!agent) {
+    dependencies.logger.trace({ agentId }, "cancelAgentRunIfTurnMatchesCommand: agent not found");
+    throw new Error(`Agent ${agentId} not found`);
+  }
+
+  const result = await dependencies.agentManager.cancelAgentRunIfTurnMatches(
+    agentId,
+    expectedTurnId,
+  );
+  dependencies.logger.debug(
+    {
+      agentId,
+      expectedTurnId,
+      status: result.status,
+      currentTurnId: result.status === "turn_mismatch" ? result.currentTurnId : undefined,
+      cancelledTurnId: result.status === "cancelled" ? result.cancelledTurnId : undefined,
+    },
+    "cancelAgentRunIfTurnMatchesCommand completed",
+  );
+  return result;
 }
 
 export interface ArchiveAgentResult {
