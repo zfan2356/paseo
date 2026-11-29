@@ -295,9 +295,11 @@ New session RPCs use dotted names with `.request` and `.response` suffixes, such
 - `agent_deleted`, `agent_archived`, `agent_status`, `agent_list`
 - `checkout_status_update`, `checkout_diff_update`, and the full `checkout_*` request/response set for git operations
 
-Agent snapshots optionally carry the daemon-owned active turn identity, and turn lifecycle stream events
-optionally carry the same `turnId`. New clients use these fields when present and normalize an old daemon's
-status once at the directory boundary rather than maintaining a second activity model.
+Agent snapshots optionally carry the daemon-owned active turn identity in
+`AgentSnapshotPayload.activeTurn.turnId`, and turn lifecycle stream events optionally carry the same
+`turnId`. A client that needs to cancel only the turn it observed sends that snapshot value as
+`cancel_agent_request.expectedTurnId`. New clients use these fields when present and normalize an old
+daemon's status once at the directory boundary rather than maintaining a second activity model.
 
 - Terminal subscribe/input/capture commands
 - Voice/dictation streaming events (`dictation_stream_*`, `assistant_chunk`, `audio_output`, `transcription_result`)

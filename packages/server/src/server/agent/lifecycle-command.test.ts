@@ -70,6 +70,10 @@ class FakeLifecycleAgentManager implements LifecycleAgentManager {
       : ({ status: "not_running" } as const);
   }
 
+  async cancelAgentRunIfTurnMatches() {
+    return { status: "no_active_turn", currentTurnId: null } as const;
+  }
+
   async clearAgentAttention(agentId: string): Promise<void> {
     this.clearedAttentionAgentIds.push(agentId);
   }

@@ -2303,6 +2303,8 @@ export class VoiceAssistantWebSocketServer {
         agentActiveTurnBehaviors: true,
         // COMPAT(agentMessageIfIdle): added in v0.13.0, remove gate after 2027-10-23.
         agentMessageIfIdle: true,
+        // COMPAT(agentTurnConditionalCancel): added after v0.17.4, remove gate after 2027-11-29.
+        agentTurnConditionalCancel: true,
         // COMPAT(agentMessageReceiptLookup): added in v0.13.1, remove gate after 2027-10-25.
         agentMessageReceiptLookup: true,
         // COMPAT(stableProjectIdentity): added in v0.1.109, remove gate after 2027-01-15.

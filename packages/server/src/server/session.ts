@@ -162,6 +162,7 @@ import {
 import {
   archiveAgentCommand,
   cancelAgentRunCommand,
+  cancelAgentRunIfTurnMatchesCommand,
   closeAgentCommand,
   detachAgentCommand,
   setAgentModeCommand,
@@ -3672,7 +3673,7 @@ export class Session {
       case "refresh_agent_request":
         return this.handleRefreshAgentRequest(msg);
       case "cancel_agent_request":
-        return this.handleCancelAgentRequest(msg.agentId, msg.requestId);
+        return this.handleCancelAgentRequest(msg.agentId, msg.requestId, msg.expectedTurnId);
       case "agent_permission_response":
         return this.handleAgentPermissionResponse(msg.agentId, msg.requestId, msg.response);
       case "clear_agent_attention":
@@ -5730,10 +5731,39 @@ export class Session {
     }
   }
 
-  private async handleCancelAgentRequest(agentId: string, requestId?: string): Promise<void> {
+  private async handleCancelAgentRequest(
+    agentId: string,
+    requestId?: string,
+    expectedTurnId?: string,
+  ): Promise<void> {
     this.sessionLogger.info({ agentId }, `Cancel request received for agent ${agentId}`);
 
     try {
+      if (expectedTurnId !== undefined) {
+        const result = await cancelAgentRunIfTurnMatchesCommand(
+          { agentManager: this.agentManager, logger: this.sessionLogger },
+          agentId,
+          expectedTurnId,
+        );
+        if (requestId) {
+          const agent = this.agentManager.getAgent(agentId);
+          const payload = agent ? await this.buildAgentPayload(agent) : null;
+          this.emit({
+            type: "cancel_agent_response",
+            payload: {
+              requestId,
+              agentId,
+              agent: payload,
+              ...(result.status === "cancelled"
+                ? { cancelledTurnId: result.cancelledTurnId, currentTurnId: null }
+                : { currentTurnId: result.currentTurnId, errorCode: result.status }),
+              error: null,
+            },
+          });
+        }
+        return;
+      }
+
       await cancelAgentRunCommand(
         { agentManager: this.agentManager, logger: this.sessionLogger },
         agentId,

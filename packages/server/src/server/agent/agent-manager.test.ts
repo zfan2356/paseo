@@ -2625,6 +2625,29 @@ class ControlledInterruptSession extends TestAgentSession {
   }
 }
 
+class ConditionalCancelRaceSession extends TestAgentSession {
+  interruptCount = 0;
+  startCount = 0;
+  readonly interruptStarted = deferred<void>();
+  readonly releaseInterrupt = deferred<void>();
+
+  override async startTurn(): Promise<{ turnId: string }> {
+    const turnId = `conditional-cancel-turn-${++this.startCount}`;
+    setTimeout(() => {
+      this.pushEvent({ type: "turn_started", provider: this.provider, turnId });
+    }, 0);
+    return { turnId };
+  }
+
+  override async interrupt(): Promise<void> {
+    this.interruptCount += 1;
+    const turnId = `conditional-cancel-turn-${this.startCount}`;
+    this.pushEvent({ type: "turn_canceled", provider: this.provider, turnId });
+    this.interruptStarted.resolve();
+    await this.releaseInterrupt.promise;
+  }
+}
+
 interface ControlledInterruptFixture {
   agentId: string;
   manager: AgentManager;
@@ -4155,6 +4178,142 @@ test("cancelAgentRun preserves the active turn when the provider rejects the int
     });
   } finally {
     await fixture.cleanup();
+  }
+});
+
+test("conditional cancellation cancels a matching active turn", async () => {
+  const fixture = await createControlledInterruptFixture({
+    name: "conditional-cancel-match",
+    agentId: "00000000-0000-4000-8000-000000000310",
+    turnId: "conditional-turn",
+    interrupt: async (session) => {
+      session.pushEvent({
+        type: "turn_canceled",
+        provider: session.provider,
+        turnId: "conditional-turn",
+      });
+    },
+  });
+
+  try {
+    await fixture.startForegroundRun();
+
+    await expect(
+      fixture.manager.cancelAgentRunIfTurnMatches(fixture.agentId, "conditional-turn"),
+    ).resolves.toEqual({
+      status: "cancelled",
+      cancelledTurnId: "conditional-turn",
+    });
+    expect(fixture.session.interruptCalled).toBe(true);
+    expect(fixture.manager.getAgent(fixture.agentId)).toMatchObject({
+      lifecycle: "idle",
+      activeForegroundTurnId: null,
+    });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("conditional cancellation rejects a changed active turn without interrupting it", async () => {
+  const fixture = await createControlledInterruptFixture({
+    name: "conditional-cancel-mismatch",
+    agentId: "00000000-0000-4000-8000-000000000311",
+    turnId: "current-turn",
+    interrupt: async () => {},
+  });
+
+  try {
+    await fixture.startForegroundRun();
+
+    await expect(
+      fixture.manager.cancelAgentRunIfTurnMatches(fixture.agentId, "stale-turn"),
+    ).resolves.toEqual({
+      status: "turn_mismatch",
+      currentTurnId: "current-turn",
+    });
+    expect(fixture.session.interruptCalled).toBe(false);
+    expect(fixture.manager.getAgent(fixture.agentId)).toMatchObject({
+      lifecycle: "running",
+      activeForegroundTurnId: "current-turn",
+    });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("conditional cancellation reports no active turn without interrupting", async () => {
+  const fixture = await createControlledInterruptFixture({
+    name: "conditional-cancel-idle",
+    agentId: "00000000-0000-4000-8000-000000000312",
+    turnId: "unused-turn",
+    interrupt: async () => {},
+  });
+
+  try {
+    await expect(
+      fixture.manager.cancelAgentRunIfTurnMatches(fixture.agentId, "unused-turn"),
+    ).resolves.toEqual({
+      status: "no_active_turn",
+      currentTurnId: null,
+    });
+    expect(fixture.session.interruptCalled).toBe(false);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("conditional cancellation observes a new turn admitted while it waits in the foreground lane", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-conditional-cancel-race-"));
+  const session = new ConditionalCancelRaceSession({ provider: "codex", cwd: workdir });
+  const client = new (class extends TestAgentClient {
+    override async createSession(): Promise<AgentSession> {
+      return session;
+    }
+  })();
+  const manager = new AgentManager({
+    clients: { codex: client },
+    registry: new AgentStorage(join(workdir, "agents"), logger),
+    logger,
+    idFactory: () => "00000000-0000-4000-8000-000000000313",
+  });
+  const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+    workspaceId: undefined,
+  });
+
+  try {
+    const firstRun = manager.streamAgent(agent.id, "first turn");
+    void drainAsyncGenerator(firstRun);
+    await manager.waitForAgentRunStart(agent.id);
+
+    const ordinaryCancellation = manager.cancelAgentRun(agent.id);
+    await session.interruptStarted.promise;
+
+    const conditionalCancellation = manager.cancelAgentRunIfTurnMatches(
+      agent.id,
+      "conditional-cancel-turn-1",
+    );
+    const admission = await manager.tryStreamAgentIfIdle(agent.id, "new turn");
+    expect(admission.status).toBe("started");
+    if (admission.status !== "started") {
+      throw new Error("Expected the competing turn to be admitted");
+    }
+    void drainAsyncGenerator(admission.iterator);
+    await manager.waitForAgentRunStart(agent.id);
+
+    session.releaseInterrupt.resolve();
+    await expect(ordinaryCancellation).resolves.toEqual({ status: "settled" });
+    await expect(conditionalCancellation).resolves.toEqual({
+      status: "turn_mismatch",
+      currentTurnId: "conditional-cancel-turn-2",
+    });
+    expect(session.interruptCount).toBe(1);
+  } finally {
+    session.releaseInterrupt.resolve();
+    if (manager.hasInFlightRun(agent.id)) {
+      await manager.cancelAgentRun(agent.id);
+    }
+    await manager.closeAgent(agent.id);
+    rmSync(workdir, { recursive: true, force: true });
   }
 });
 

@@ -2113,6 +2113,7 @@ export const CancelAgentRequestMessageSchema = z.object({
   type: z.literal("cancel_agent_request"),
   agentId: z.string(),
   requestId: z.string().optional(),
+  expectedTurnId: z.string().optional(),
 });
 
 export const RestartServerRequestMessageSchema = z.object({
@@ -4350,6 +4351,8 @@ export const ServerInfoStatusPayloadSchema = z
         agentActiveTurnBehaviors: z.boolean().optional(),
         // COMPAT(agentMessageIfIdle): added in v0.13.0, remove gate after 2027-10-23.
         agentMessageIfIdle: z.boolean().optional(),
+        // COMPAT(agentTurnConditionalCancel): added after v0.17.4, remove gate after 2027-11-29.
+        agentTurnConditionalCancel: z.boolean().optional(),
         // COMPAT(agentMessageReceiptLookup): added in v0.13.1, remove gate after 2027-10-25.
         agentMessageReceiptLookup: z.boolean().optional(),
         // COMPAT(agentTurnIdentity): accept peers that observed pre-release v0.2.6 through 2027-01-31.
@@ -5618,6 +5621,9 @@ export const CancelAgentResponseMessageSchema = z.object({
     requestId: z.string(),
     agentId: z.string(),
     agent: AgentSnapshotPayloadSchema.nullable(),
+    cancelledTurnId: z.string().optional(),
+    currentTurnId: z.string().nullable().optional(),
+    errorCode: z.enum(["no_active_turn", "turn_mismatch"]).optional(),
     error: z.string().nullable().optional(),
   }),
 });

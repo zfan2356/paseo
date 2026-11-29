@@ -41,6 +41,7 @@ import {
   AgentCreatedStatusPayloadSchema,
   AgentRefreshedStatusPayloadSchema,
   AgentResumedStatusPayloadSchema,
+  type CancelAgentResponseMessage,
   CheckoutRenameBranchResponseSchema,
   parseServerInfoStatusPayload,
   RenameTerminalResponseSchema,
@@ -497,6 +498,27 @@ export interface AgentMessageReceipt {
   activeTurnBehavior?: AgentActiveTurnBehavior;
   guidance?: string;
 }
+
+export type CancelAgentIfTurnMatchesResult =
+  | {
+      status: "cancelled";
+      agentId: string;
+      cancelledTurnId: string;
+      currentTurnId: null;
+      agent: AgentSnapshotPayload | null;
+    }
+  | {
+      status: "no_active_turn";
+      agentId: string;
+      currentTurnId: null;
+      agent: AgentSnapshotPayload | null;
+    }
+  | {
+      status: "turn_mismatch";
+      agentId: string;
+      currentTurnId: string;
+      agent: AgentSnapshotPayload | null;
+    };
 
 export interface SendMessageOptions {
   sourceAgentId?: string;
@@ -4574,6 +4596,74 @@ export class DaemonClient {
     if (payload.error) {
       throw new Error(payload.error);
     }
+  }
+
+  async cancelAgentIfTurnMatches(
+    agentId: string,
+    expectedTurnId: string,
+  ): Promise<CancelAgentIfTurnMatchesResult> {
+    if (this.lastServerInfoMessage?.features?.agentTurnConditionalCancel !== true) {
+      throw Object.assign(
+        new Error("Update the Paseo host to cancel an agent only when its turn still matches."),
+        { code: "unsupported_operation" },
+      );
+    }
+    const requestId = this.createRequestId();
+    const message = SessionInboundMessageSchema.parse({
+      type: "cancel_agent_request",
+      agentId,
+      requestId,
+      expectedTurnId,
+    });
+    const payload: CancelAgentResponseMessage["payload"] = await this.sendRequest({
+      requestId,
+      message,
+      options: { skipQueue: true },
+      select: (msg) => {
+        if (msg.type !== "cancel_agent_response") {
+          return null;
+        }
+        if (msg.payload.requestId !== requestId) {
+          return null;
+        }
+        return msg.payload;
+      },
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    if (payload.errorCode === "no_active_turn") {
+      return {
+        status: "no_active_turn",
+        agentId: payload.agentId,
+        currentTurnId: null,
+        agent: payload.agent,
+      };
+    }
+    if (payload.errorCode === "turn_mismatch") {
+      if (!payload.currentTurnId) {
+        throw new Error("Conditional cancel response omitted the current turn id");
+      }
+      return {
+        status: "turn_mismatch",
+        agentId: payload.agentId,
+        currentTurnId: payload.currentTurnId,
+        agent: payload.agent,
+      };
+    }
+    if (!payload.cancelledTurnId) {
+      throw new Error("Conditional cancel response omitted the cancelled turn id");
+    }
+    if (payload.currentTurnId !== null && payload.currentTurnId !== undefined) {
+      throw new Error("Conditional cancel response returned an active turn after cancellation");
+    }
+    return {
+      status: "cancelled",
+      agentId: payload.agentId,
+      cancelledTurnId: payload.cancelledTurnId,
+      currentTurnId: null,
+      agent: payload.agent,
+    };
   }
 
   async setAgentMode(agentId: string, modeId: string): Promise<AgentProviderNotice | null> {
