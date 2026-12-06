@@ -30,9 +30,9 @@ from `#7644`. The fork keeps the following overlay:
 - Snapshots preserve xterm cell widths so wide CJK/emoji continuation cells
   are not replayed as visible spaces; the daemon also tolerates the implicit
   spacer shape of older workers until they age out.
-- A compact/mobile client that merely opens or restores a terminal stays a
-  passive viewer and does not steal the PTY size from a desktop client;
-  direct interaction can still claim ownership intentionally.
+- A compact/mobile client that opens or restores a terminal leaves the active
+  client's PTY size and reported palette in place. Direct terminal interaction
+  can claim ownership.
 
 New workers receive the current daemon environment and CLI path on every
 terminal creation. Linked conversation identity, activity tokens and explicit
@@ -51,6 +51,10 @@ a draining member of the upstream pool. New terminals use the current worker;
 closing the last old terminal releases its attachment without another daemon
 restart. An explicit close reconnects to the legacy endpoint and confirms its
 terminals exited before the new worker's reaper runs.
+
+Framed protocol v7 carries the initial and live palette. The daemon keeps
+draining v6 and legacy NDJSON terminals usable by omitting palette updates
+they cannot handle.
 
 ### Explicit non-goals / limitations
 

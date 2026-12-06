@@ -44,9 +44,6 @@ export function findShortcutPlatform(): FindShortcutPlatform {
   return { isMac: getShortcutOs() === "mac" };
 }
 
-const TextInput = withUnistyles(EditingTextInput, (theme) => ({
-  placeholderTextColor: theme.colors.foregroundMuted,
-}));
 const ArrowUpIcon = withUnistyles(ArrowUp, mutedIconColorMapping);
 const ArrowDownIcon = withUnistyles(ArrowDown, mutedIconColorMapping);
 const CloseIcon = withUnistyles(X, mutedIconColorMapping);
@@ -114,10 +111,9 @@ const FindField = forwardRef<
   );
   return (
     <View style={fieldStyle}>
-      <TextInput
+      <EditingTextInput
         ref={ref}
         autoFocus={autoFocus}
-        selectTextOnFocus
         initialValue={initialValue}
         onChangeText={onChangeText}
         onKeyPress={onKeyPress}
@@ -162,6 +158,9 @@ export const PaneFind = forwardRef<PaneFindHandle, PaneFindProps>(function PaneF
     input.current?.replaceText(text, { start: 0, end: text.length });
   }, []);
   useImperativeHandle(ref, () => ({ focus }), [focus]);
+  // Select here rather than with selectTextOnFocus: React Native Web defers that
+  // selection to a timer, which then swallows keys typed right after the shortcut.
+  useLayoutEffect(focus, [focus]);
 
   const onKeyPress = useCallback(
     (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => {

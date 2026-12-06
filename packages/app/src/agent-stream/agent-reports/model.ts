@@ -1,5 +1,11 @@
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
-import type { StreamItem, UserMessageItem } from "@/types/stream";
+import { legacyAgentNotificationToolCall } from "@getpaseo/protocol/paseo-tool-presentation/index";
+import {
+  isAgentToolCallItem,
+  type AgentToolCallItem,
+  type StreamItem,
+  type UserMessageItem,
+} from "@/types/stream";
 import type { ReadingRowReplacements } from "../reading-anchor";
 
 export interface AgentReportEntry {
@@ -23,9 +29,7 @@ interface ReportProjection {
 }
 
 function agentMessage(item: StreamItem): AgentMessage | undefined {
-  return item.kind === "tool_call" && item.payload.source === "agent"
-    ? item.payload.data.agentMessage
-    : undefined;
+  return isAgentToolCallItem(item) ? item.payload.data.agentMessage : undefined;
 }
 
 function canAppend(
@@ -55,15 +59,18 @@ function appendEntries(
   };
 }
 
-function projectRows(items: StreamItem[]): ReportRows {
+function projectRows(
+  items: StreamItem[],
+  presentStandalone: (item: AgentToolCallItem, message: AgentMessage) => StreamItem,
+): ReportRows {
   const rows: StreamItem[] = [];
   const hosts = new Map<string, string>();
   for (const item of items) {
-    const message = agentMessage(item);
-    if (!message) {
+    if (!isAgentToolCallItem(item) || !item.payload.data.agentMessage) {
       rows.push(item);
       continue;
     }
+    const message = item.payload.data.agentMessage;
     const previous = rows.at(-1);
     if (canAppend(previous, item, message)) {
       rows[rows.length - 1] = appendEntries(previous, [{ id: item.id, message }]);
@@ -80,7 +87,7 @@ function projectRows(items: StreamItem[]): ReportRows {
         agentReport: { entries: [{ id: item.id, message }] },
       });
     } else {
-      rows.push(item);
+      rows.push(presentStandalone(item, message));
     }
   }
   return {
@@ -95,13 +102,29 @@ function projectRows(items: StreamItem[]): ReportRows {
 /** Group presentation only; canonical rows and provider messages stay intact. */
 export function createAgentReportProjection() {
   const cache = new WeakMap<StreamItem[], ReportRows>();
+  const legacyNotificationCache = new WeakMap<AgentToolCallItem, AgentToolCallItem>();
   let previousTail: StreamItem[] | undefined;
   let previousHead: StreamItem[] | undefined;
   let previous: ReportProjection | undefined;
+
+  // COMPAT(agentNotificationMetadata): added in v0.18.1, remove after 2027-06-01.
+  function presentStandalone(item: AgentToolCallItem, message: AgentMessage): StreamItem {
+    if (item.payload.data.name !== "agent_message") return item;
+    const cached = legacyNotificationCache.get(item);
+    if (cached) return cached;
+    const { agentMessage: _legacy, ...data } = item.payload.data;
+    const presented: AgentToolCallItem = {
+      ...item,
+      payload: { source: "agent", data: { ...data, ...legacyAgentNotificationToolCall(message) } },
+    };
+    legacyNotificationCache.set(item, presented);
+    return presented;
+  }
+
   function prepare(items: StreamItem[]): ReportRows {
     let prepared = cache.get(items);
     if (!prepared) {
-      prepared = projectRows(items);
+      prepared = projectRows(items, presentStandalone);
       cache.set(items, prepared);
     }
     return prepared;
@@ -112,8 +135,9 @@ export function createAgentReportProjection() {
     const live = prepare(head);
     const last = history.rows.at(-1);
     const first = live.rows[0];
+    const firstSource = head[0];
     const entries = first?.kind === "user_message" ? first.agentReport?.entries : undefined;
-    const message = entries?.[0]?.message ?? (first && agentMessage(first));
+    const message = entries?.[0]?.message ?? (firstSource && agentMessage(firstSource));
     const joinsHistory = first && message && canAppend(last, first, message);
     const joinedEntries = entries ?? (first && message ? [{ id: first.id, message }] : []);
     previous = {

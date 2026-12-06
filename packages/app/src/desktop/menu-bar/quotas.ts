@@ -45,9 +45,10 @@ export function withAntigravityUsage(
   entries: readonly UsageReportEntry[],
 ): MenuBarQuotaReport {
   const accounts = entries.flatMap(
-    ({ sourceId, sourceLabel, account, id, fetchedAt, report, defaultEnabled }) => {
+    ({ sourceId, sourceLabel, account, id, fetchedAt, successfulAt, report, defaultEnabled }) => {
       if (sourceId !== "antigravity" || (report.status !== "available" && defaultEnabled === false))
         return [];
+      const needsRefresh = report.status === "not_fetched";
       const available = report.status === "available" ? report : undefined;
       const windows = (available?.windows ?? []).flatMap((window) =>
         window.remainingPct == null
@@ -68,8 +69,9 @@ export function withAntigravityUsage(
         user: account.label ?? "",
         plan: available?.planLabel ?? "",
         balance: "",
-        error: available ? "" : "请检查主机上的 agy 登录状态。",
-        readAt: available?.observedAt ?? fetchedAt,
+        error: available || needsRefresh ? "" : "请检查主机上的 agy 登录状态。",
+        readAt: needsRefresh ? "" : (available?.observedAt ?? successfulAt ?? fetchedAt),
+        ...(needsRefresh ? { needsRefresh } : {}),
         windows,
       });
       return parsed.success ? [parsed.data] : [];

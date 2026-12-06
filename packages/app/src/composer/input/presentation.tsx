@@ -107,6 +107,8 @@ export function ComposerInputPresentation({
         <View
           ref={inputWrapperRef}
           dataSet={fullscreen ? MATERIAL_SLOTS.solid : MATERIAL_SLOTS.composer}
+          // Keeps the editor's native parent across the toggle; see message-input-root.
+          collapsable={false}
           style={fullscreen ? styles.fullscreenInputWrapper : inputWrapperStyle}
           pointerEvents={inputPointerEvents}
         >

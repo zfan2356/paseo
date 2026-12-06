@@ -8,7 +8,8 @@ The fork owns these directories outright. Upstream never edits them, so they nev
 
 - `packages/app/src/fork/materials/`: tokens, slot names, stylesheet, sidebar color, sheet background, floating layout, workspace panel.
 - `packages/desktop/src/fork/materials/`: macOS window transparency and vibrancy.
-- `packages/app/e2e/browser/materials*.spec.ts`, `packages/app/playwright.materials.config.ts`.
+- `packages/app/e2e/browser/materials*.spec.ts` (web), `packages/desktop/e2e/materials*.spec.ts` and `packages/desktop/e2e/support/materials-bridge.ts` (mocked macOS renderer).
+- `packages/app/e2e/support/materials/` and each package's `playwright.materials.config.ts`.
 - `docs/fork/`, `scripts/fork/`, `docs/qa-evidence/materials/`.
 
 Upstream files carry only hooks: an import plus a `dataSet={MATERIAL_SLOTS.x}` attribute, or a single call into the fork directory. `docs/design.md` stays identical to upstream; `styles/theme.ts` and `playwright.config.ts` carry no material changes.
@@ -46,25 +47,30 @@ Fork-only feature files (`side-chat/panel.tsx`) also carry slots; they are not u
 3. Run the material smoke tests (about 2 minutes):
 
    ```bash
-   cd packages/app
-   npx playwright test e2e/browser/materials.spec.ts --project=browser
+   npm run test:e2e --workspace=@getpaseo/app -- e2e/browser/materials.spec.ts
+   npm run test:e2e:renderer --workspace=@getpaseo/desktop -- e2e/materials.spec.ts
    ```
 
    Against the real app, they check the sidebar, the window, Explorer and settings skeletons, both resize handles, floating chrome geometry, composer pills and their shadow room, the tab scrim, text contrast on every surface when the App theme differs from the system appearance, and that the stylesheet follows theme changes made while the App runs. A failure means a selector or hook lost its target. The specs locate some elements by upstream `data-testid` (`agent-chat-scroll`, `context-window-details`, `combobox-desktop-container`); the stylesheet does not. When upstream renames one, the locator fails before any material check runs: update the locator, not the layer.
 
-4. If the merge touched any file in the hook list, compare pixels against the pre-merge revision. Capture on the old revision, then check on the new one:
+4. If the merge touched any file in the hook list, compare pixels against the pre-merge revision. Keep the baseline and candidate in separate worktrees and use the same absolute snapshot directory, Chromium build and GPU settings.
 
    ```bash
-   cd packages/app
-   git checkout <pre-merge-sha>
-   MATERIALS_VISUAL=1 E2E_GPU_COMPOSITING=1 MATERIALS_SNAPSHOT_DIR=/tmp/materials-snap \
-     npx playwright test -c playwright.materials.config.ts e2e/browser/materials-visual.spec.ts --update-snapshots
-   git checkout <merged-sha>
-   MATERIALS_VISUAL=1 E2E_GPU_COMPOSITING=1 MATERIALS_SNAPSHOT_DIR=/tmp/materials-snap \
-     npx playwright test -c playwright.materials.config.ts e2e/browser/materials-visual.spec.ts
+   export MATERIALS_VISUAL=1 E2E_GPU_COMPOSITING=1 MATERIALS_SNAPSHOT_DIR=/tmp/materials-snap
+   export E2E_DESKTOP_RUNTIME=0 PASEO_WEB_PLATFORM=web
+
+   # From a baseline worktree with the combined spec (for example, f5c781041).
+   (cd packages/app && npx playwright test -c playwright.materials.config.ts \
+     --project=browser e2e/browser/materials-visual.spec.ts --update-snapshots=all)
+
+   # From the candidate worktree. For a baseline with split specs, use --update-snapshots=all.
+   (cd packages/app && npx playwright test -c playwright.materials.config.ts \
+     --project=browser e2e/browser/materials-visual.spec.ts --update-snapshots=none)
+   (cd packages/desktop && npx playwright test -c playwright.materials.config.ts \
+     --project=desktop e2e/materials-visual.spec.ts --update-snapshots=none)
    ```
 
-   It covers forced macOS desktop and plain web, 1440 and 390 widths, light and dark, with conversation, menu, dialog and sidebar scenes, plus collapsed sidebar, Explorer only, both sidebars, diff pane, directory menu and settings at 1440. A difference is either an upstream design change, which you accept, or a lost hook, which you fix.
+   Both visual suites use the web bundle to match the historical capture setup. The desktop spec adds the macOS bridge mock and compares `darwin-*.png` in the same directory where the browser spec compares `web-*.png`. The matrix covers 1440 and 390 widths, light and dark, with conversation, menu, dialog and sidebar scenes, plus collapsed sidebar, Explorer only, both sidebars, diff pane, directory menu and settings at 1440. A difference is either an upstream design change, which you accept, or a lost hook, which you fix.
 
 ## Resolving conflicts
 

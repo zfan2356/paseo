@@ -50,6 +50,8 @@ import type {
 } from "./terminal-manager.js";
 import {
   classifyTerminalWorkerProtocol,
+  isUnsupportedForWorkerProtocol,
+  TERMINAL_WORKER_PROTOCOL_VERSION,
   type TerminalWorkerProtocolFit,
 } from "./terminal-worker-protocol.js";
 import type {
@@ -290,11 +292,20 @@ export function createWorkerTerminalManager(
         return record.info.linkedAgentId;
       },
       send(message: ClientMessage): void {
+        const workerProtocolVersion = worker.protocolVersion ?? TERMINAL_WORKER_PROTOCOL_VERSION;
+        if (isUnsupportedForWorkerProtocol({ type: "send", message }, workerProtocolVersion)) {
+          return;
+        }
         if (message.type === "resize") {
           record.state = {
             ...record.state,
             rows: message.rows,
             cols: message.cols,
+          };
+        } else if (message.type === "palette") {
+          record.state = {
+            ...record.state,
+            defaultColors: message.defaultColors,
           };
         }
         sendBestEffortRequest({ type: "send", terminalId: record.info.id, message });
@@ -363,6 +374,9 @@ export function createWorkerTerminalManager(
           rows: record.state.rows,
           cols: record.state.cols,
         };
+      },
+      getDefaultColors() {
+        return record.state.defaultColors;
       },
       hasOutput(): boolean {
         return record.state.hasOutput;

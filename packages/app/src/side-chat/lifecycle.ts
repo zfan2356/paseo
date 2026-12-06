@@ -45,7 +45,7 @@ function cleanupLocalSideChat(
 }
 
 async function detachRemoteSideChat(input: {
-  client: SideChatLifecycleClient;
+  client: Pick<SideChatLifecycleClient, "closeAgentSideChat">;
   parentAgentId: string;
   sideAgentId: string;
 }): Promise<void> {
@@ -116,7 +116,7 @@ export async function closeSideChatPanel(input: {
   key: string;
   serverId: string;
   parentAgentId: string;
-  client: SideChatLifecycleClient | null;
+  client: Pick<SideChatLifecycleClient, "closeAgentSideChat"> | null;
 }): Promise<void> {
   const current = selectSideChatPanel(useSideChatStore.getState(), input.key);
   if (!current) return;

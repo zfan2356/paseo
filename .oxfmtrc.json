@@ -16,6 +16,7 @@
     "**/*.gen.ts",
     "**/*.gen.tsx",
     "third_party/magpie/**",
+    "**/*.icon/**",
     "packages/react-native-enriched-markdown/**"
   ]
 }

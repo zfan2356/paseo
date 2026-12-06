@@ -1,7 +1,12 @@
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useCallback, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import {
+  useQuery,
+  useQueryClient,
+  type MutationOptions,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { i18n } from "@/i18n/i18next";
 import { useSessionStore } from "@/stores/session-store";
 import { agentHistoryQueryKey, allAgentHistoryQueryRootKey } from "./agent-history-query-key";
 
@@ -304,64 +309,65 @@ export function usePendingArchiveAgentIds(serverId: string): ReadonlySet<string>
   );
 }
 
-export function useArchiveAgent() {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-
-  const pendingQuery = useArchiveAgentPendingQuery();
-
-  const archiveMutation = useMutation({
-    mutationFn: async (input: ArchiveAgentInput): Promise<{ archivedAt: string }> => {
-      const client = useSessionStore.getState().sessions[input.serverId]?.client ?? null;
+/** Keeps the agent visible while the daemon decides whether to archive it. */
+export async function archiveAgent(
+  queryClient: QueryClient,
+  input: ArchiveAgentInput,
+): Promise<void> {
+  const options: MutationOptions<{ archivedAt: string }, Error, ArchiveAgentInput> = {
+    mutationFn: async (variables) => {
+      const client = useSessionStore.getState().sessions[variables.serverId]?.client ?? null;
       if (!client) {
-        throw new Error(t("common.errors.daemonClientUnavailable"));
+        throw new Error(i18n.t("common.errors.daemonClientUnavailable"));
       }
-      return await client.archiveAgent(input.agentId);
+      return await client.archiveAgent(variables.agentId);
     },
-    onMutate: (input) => {
+    onMutate: (variables) => {
       setAgentArchiving({
         queryClient,
-        serverId: input.serverId,
-        agentId: input.agentId,
+        serverId: variables.serverId,
+        agentId: variables.agentId,
         isArchiving: true,
       });
     },
-    onSuccess: (result, input) => {
+    onSuccess: (result, variables) => {
       applyArchivedAgentCloseResults({
         queryClient,
-        serverId: input.serverId,
-        results: [{ agentId: input.agentId, archivedAt: result.archivedAt }],
+        serverId: variables.serverId,
+        results: [{ agentId: variables.agentId, archivedAt: result.archivedAt }],
         invalidateQueries: false,
       });
     },
-    onSettled: (_result, _error, input) => {
+    onSettled: (_result, _error, variables) => {
       clearArchiveAgentPending({
         queryClient,
-        serverId: input.serverId,
-        agentId: input.agentId,
+        serverId: variables.serverId,
+        agentId: variables.agentId,
       });
       void queryClient.invalidateQueries({
-        queryKey: ["sidebarAgentsList", input.serverId],
+        queryKey: ["sidebarAgentsList", variables.serverId],
       });
       void queryClient.invalidateQueries({
-        queryKey: ["allAgents", input.serverId],
+        queryKey: ["allAgents", variables.serverId],
       });
       void queryClient.invalidateQueries({
-        queryKey: agentHistoryQueryKey(input.serverId),
+        queryKey: agentHistoryQueryKey(variables.serverId),
       });
       void queryClient.invalidateQueries({
         queryKey: allAgentHistoryQueryRootKey(),
       });
     },
-  });
+  };
+  await queryClient.getMutationCache().build(queryClient, options).execute(input);
+}
 
-  const archiveMutateAsync = archiveMutation.mutateAsync;
+export function useArchiveAgent() {
+  const queryClient = useQueryClient();
+  const pendingQuery = useArchiveAgentPendingQuery();
 
-  const archiveAgent = useCallback(
-    async (input: ArchiveAgentInput): Promise<void> => {
-      await archiveMutateAsync(input);
-    },
-    [archiveMutateAsync],
+  const archive = useCallback(
+    (input: ArchiveAgentInput): Promise<void> => archiveAgent(queryClient, input),
+    [queryClient],
   );
 
   const isArchivingAgent = useCallback(
@@ -376,7 +382,7 @@ export function useArchiveAgent() {
   );
 
   return {
-    archiveAgent,
+    archiveAgent: archive,
     isArchivingAgent,
   };
 }

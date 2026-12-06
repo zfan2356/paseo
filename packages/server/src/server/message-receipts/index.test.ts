@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { MessageReceipts } from "./index.js";
+import { fingerprintRequest, MessageReceipts } from "./index.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -33,6 +33,37 @@ test("message retries survive reconstruction without submitting twice", async ()
   expect(deliveries).toBe(1);
   await requests.send({ ...input, agentId: "another" });
   expect(deliveries).toBe(2);
+});
+
+test("queue completion preserves a receipt for a different request under the same ID", async () => {
+  const { requests } = await fixture();
+  const identity = { agentId: "agent", messageId: "message" };
+  await requests.send({
+    ...identity,
+    request: { operation: "send_if_idle" },
+    send: async () => {},
+  });
+  await expect(
+    requests.complete({ ...identity, fingerprint: fingerprintRequest({ operation: "queue" }) }),
+  ).rejects.toThrow("agent_request_key_conflict");
+  expect(await requests.lookup(identity.agentId, identity.messageId)).toBe("accepted");
+});
+
+test("an old direct receipt also suppresses queue admission on retry", async () => {
+  const { requests } = await fixture();
+  const identity = { agentId: "agent", messageId: "message" };
+  const legacyRequest = { prompt: "hello", activeTurnBehavior: "steer" };
+  await requests.send({ ...identity, request: legacyRequest, send: async () => {} });
+
+  await requests.accept({
+    ...identity,
+    request: { ...legacyRequest, operation: "send_agent_message", activeTurnBehavior: "queue" },
+    legacyRequest,
+    admit: async () => {
+      throw new Error("Unexpected queue admission");
+    },
+  });
+  expect(await requests.lookup(identity.agentId, identity.messageId)).toBe("accepted");
 });
 
 test("ambiguous provider delivery is never blindly replayed after restart", async () => {
@@ -256,4 +287,32 @@ test("a send failure that is not proven no-effect stays ambiguous", async () => 
     "agent_request_outcome_unknown",
   );
   expect(sends).toBe(1);
+});
+
+test("a send that defers to the queue does not write a completed receipt until complete is called", async () => {
+  const { requests, directory } = await fixture();
+  let attempts = 0;
+  const request = { prompt: "edit" };
+  const input = {
+    agentId: "agent",
+    messageId: "deferred",
+    request,
+    send: async () => {
+      attempts++;
+      return "queued" as const;
+    },
+  };
+  await requests.send(input);
+  // Retrying before delivery completes is not suppressed by a premature completed receipt.
+  await new MessageReceipts(directory).send(input);
+  expect(attempts).toBe(2);
+
+  // Once the queue completes delivery, retries observe the completed receipt.
+  await requests.complete({
+    agentId: "agent",
+    messageId: "deferred",
+    fingerprint: fingerprintRequest(request),
+  });
+  await new MessageReceipts(directory).send(input);
+  expect(attempts).toBe(2);
 });

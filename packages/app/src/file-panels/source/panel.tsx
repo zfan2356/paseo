@@ -8,11 +8,8 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import {
-  useFileText,
-  type PluginFilePanelProps,
-  type PluginFilePanelParams,
-} from "@getpaseo/plugin/client";
+import { useFileText, type PluginFilePanelParams } from "@getpaseo/plugin/client";
+import type { BuiltinFilePanelProps } from "../panels";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -57,12 +54,12 @@ const MAX_EDITABLE_BYTES = 1024 * 1024;
 export interface TextFilePreviewProps {
   revision: number;
   text: string;
-  params: PluginFilePanelProps["params"];
+  params: BuiltinFilePanelProps["params"];
   workspaceId: string;
-  host: PluginFilePanelProps["host"];
+  host: BuiltinFilePanelProps["host"];
 }
 
-type TextFilePanelProps = PluginFilePanelProps & {
+type TextFilePanelProps = BuiltinFilePanelProps & {
   /** The panel's Preview; with one, the toolbar switches between Preview and Source. */
   preview?: ComponentType<TextFilePreviewProps>;
 };
@@ -77,7 +74,7 @@ type TextFilePanelProps = PluginFilePanelProps & {
  */
 export function TextFilePanel(props: TextFilePanelProps) {
   const size = props.file.size;
-  const presentation = selectSourcePresentation({ size, platform: isWeb ? "web" : "native" });
+  const presentation = selectSourcePresentation({ size });
   if (presentation === "unsupported") return <TooLargeTextFile size={size} />;
   if (isWeb && size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
   return <ReadonlyTextFile {...props} presentation={presentation} />;

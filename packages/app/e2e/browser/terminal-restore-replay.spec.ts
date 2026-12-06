@@ -123,26 +123,27 @@ test.describe("Terminal restore replay", () => {
       await harness.openTerminal(page, { terminalId: primary.id });
       await harness.setupPrompt(page);
 
-      const terminal = harness.terminalSurface(page);
+      const terminal = harness.terminalSurface(page).filter({ visible: true });
       await terminal.pressSequentially(
-        `echo ${oldMarker}; for i in $(seq 1 80); do echo HISTORY_$i; done; echo ${newMarker}\n`,
+        `echo ${oldMarker}; for i in $(seq 1 80); do echo HISTORY_$i; done; echo ${newMarker}`,
         { delay: 0 },
       );
+      await terminal.press("Enter");
       await waitForTerminalContent(
         page,
-        (text) => text.includes(oldMarker) && text.includes(newMarker),
+        (text) => {
+          const lines = text.split("\n");
+          return lines.includes(oldMarker) && lines.includes(newMarker);
+        },
         15_000,
       );
 
       await armRestoreWriteSpy(page);
       await harness.openTerminal(page, { terminalId: primary.id });
       await expect
-        .poll(() => getTerminalBufferText(page), { timeout: 15_000 })
+        .poll(async () => (await getTerminalBufferText(page)).split("\n"), { timeout: 15_000 })
         .toContain(newMarker);
-      await page
-        .locator('[data-testid="terminal-attach-loading"]')
-        .waitFor({ state: "hidden", timeout: 10_000 })
-        .catch(() => undefined);
+      await expect(page.getByTestId("terminal-attach-loading")).toBeHidden();
 
       const spy = await readRestoreWriteSpy(page);
       expect(spy.resetHits, "reopen should restore through a snapshot reset write").toBeGreaterThan(

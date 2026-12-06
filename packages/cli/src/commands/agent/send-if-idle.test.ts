@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderError, toCommandError } from "../../output/index.js";
+import { renderErrorAsync, toCommandError } from "../../output/index.js";
 import { connectToDaemon } from "../../utils/client.js";
 import { runSendCommand } from "./send.js";
 
@@ -160,7 +160,7 @@ describe("runSendCommand idle-only delivery", () => {
     expect(client.close).toHaveBeenCalled();
     expect(client.sendAgentMessage).not.toHaveBeenCalled();
     expect(client.waitForFinish).not.toHaveBeenCalled();
-    expect(JSON.parse(renderError(toCommandError(error), { format: "json" }))).toEqual({
+    expect(JSON.parse(await renderErrorAsync(toCommandError(error), { format: "json" }))).toEqual({
       error: { code, message },
     });
   });

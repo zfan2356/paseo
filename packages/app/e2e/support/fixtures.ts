@@ -39,18 +39,27 @@ const daemonTest = metroTest.extend<
     e2eDaemonConfig: Record<string, unknown> | undefined;
     e2eDaemonEnvironment: Record<string, string>;
     e2eForkProviders: string[];
+    /** Material specs opt in and approve the theme through the UI. */
+    e2eIncludeCodexTheme: boolean;
     e2eInjectPaseoTools: boolean;
     e2eWorker: void;
     e2eWorkerClient: SeedDaemonClient;
   }
 >({
   e2eForkProviders: [[], { scope: "worker", option: true }],
+  e2eIncludeCodexTheme: [false, { scope: "worker", option: true }],
   e2eInjectPaseoTools: [false, { scope: "worker", option: true }],
   e2eDaemonConfig: [undefined, { scope: "worker", option: true }],
   e2eDaemonEnvironment: [{}, { scope: "worker", option: true }],
   e2eWorker: [
     async (
-      { e2eDaemonConfig, e2eDaemonEnvironment, e2eForkProviders, e2eInjectPaseoTools },
+      {
+        e2eDaemonConfig,
+        e2eDaemonEnvironment,
+        e2eForkProviders,
+        e2eIncludeCodexTheme,
+        e2eInjectPaseoTools,
+      },
       provide,
       workerInfo,
     ) => {
@@ -58,6 +67,7 @@ const daemonTest = metroTest.extend<
         daemonConfig: e2eDaemonConfig,
         environment: e2eDaemonEnvironment,
         forkProviders: e2eForkProviders,
+        includeCodexTheme: e2eIncludeCodexTheme,
         injectPaseoTools: e2eInjectPaseoTools,
       });
       try {

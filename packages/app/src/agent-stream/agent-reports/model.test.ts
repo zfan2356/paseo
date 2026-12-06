@@ -3,6 +3,13 @@ import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import type { AgentToolCallItem, StreamItem } from "@/types/stream";
 import { createAgentReportProjection } from "./model";
 
+const NOTIFICATION_NAMES = {
+  finished: "agent_finished",
+  errored: "agent_errored",
+  "permission-required": "agent_needs_permission",
+  closed: "agent_closed",
+} as const;
+
 function received(
   id: string,
   event: AgentMessage["event"] = "message",
@@ -20,10 +27,10 @@ function received(
       data: {
         provider: "codex",
         callId: id,
-        name: "agent_message",
+        name: event === "message" ? "agent_message" : NOTIFICATION_NAMES[event],
         status: "completed",
         error: null,
-        detail: { type: "plain_text", text: id },
+        detail: { type: "plain_text", text: id, icon: "bot" },
         agentMessage: { event, sender: { id: senderId, serverId }, text: id },
       },
     },
@@ -67,6 +74,14 @@ describe("agent report presentation", () => {
     const replayed = project([...tail, ...head], []);
     expect(replayed.tail).toEqual(result.tail);
     expect(replayed.hosts.get("done")).toBe("report");
+  });
+
+  it("joins a legacy completion at the live boundary before normalizing standalone notices", () => {
+    const done = received("done", "finished");
+    done.payload.data.name = "agent_message";
+    const result = createAgentReportProjection()([received("report")], [done]);
+    expect(result.head).toEqual([]);
+    expect(result.hosts.get("done")).toBe("report");
   });
 
   it.each(["errored", "permission-required", "closed"] as const)(

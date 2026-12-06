@@ -30,7 +30,7 @@ app.whenReady().then(() => {
       isVisible: () => win.isVisible(),
       isMinimized: () => win.isMinimized(),
       restore: () => win.restore(), show: () => win.show(), focus: () => win.focus(),
-      sendAgent: () => {},
+      sendNavigation: (target) => { global.opened = target; },
     };
   }
   const owner = createDesktopWindowOwner({
@@ -49,18 +49,16 @@ app.whenReady().then(() => {
       const win = BrowserWindow.getFocusedWindow();
       return win && !global.menuBar.isDashboard(win) ? owned(win) : null;
     },
-    agentRoute: () => "/", deliverAgent: () => null,
+    navigationRoute: () => "/", deliverNavigation: (_id, target) => target,
   });
   global.shown = Promise.resolve();
   global.show = () => { global.shown = owner.restoreWhenActivated(); };
   global.opened = null;
   global.menuBar = setupMenuBar({
     onShow: () => { global.show(); return global.shown; },
-    onOpenAgent: async (target) => {
+    onOpenAgent: (target) => {
       if (global.failOpen) throw new Error("Host unavailable");
-      global.opened = target;
-      global.show();
-      await global.shown;
+      return owner.openOrFocusNavigation({ kind: "agent", ...target });
     },
   });
   global.tray = global.menuBar.tray;
@@ -185,6 +183,7 @@ app.whenReady().then(() => {
       await global.shown;
     });
     assert.deepEqual(await desktop.evaluate(() => global.opened), {
+      kind: "agent",
       serverId: "local",
       agentId: "approve-me",
     });
@@ -417,6 +416,7 @@ app.whenReady().then(() => {
     });
     await board.getByRole("button", { name: "打开任务：更新部署配置" }).click();
     assert.deepEqual(await desktop.evaluate(() => global.opened), {
+      kind: "agent",
       serverId: "local",
       agentId: "approve-me",
     });

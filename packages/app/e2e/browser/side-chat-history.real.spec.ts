@@ -1,7 +1,6 @@
 import { expect, test } from "../support/fixtures";
 import { openAgentRoute } from "../support/helpers/mock-agent";
 import { seedWorkspace } from "../support/helpers/seed-client";
-import { searchAllModels } from "../support/helpers/agent-profiles";
 
 test.use({ e2eForkProviders: ["codex"] });
 
@@ -17,12 +16,13 @@ test("side chat history survives close, refresh and continuation without implici
       cwd: workspace.repoPath,
       workspaceId: workspace.workspaceId,
       title: "Side chat history parent",
-      model: "group/codex-unified",
+      model: "auto/gpt-6.1-sol",
       modeId: "full-access",
       initialPrompt: "Reply with exactly MAIN_HISTORY_READY.",
     });
     expect((await workspace.client.waitForFinish(agent.id, 90_000)).status).toBe("idle");
     await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: agent.id });
+    await expect(page.getByText("MAIN_HISTORY_READY", { exact: true })).toBeVisible();
     const toggle = page.getByTestId("workspace-toggle-side-chat");
     await expect(toggle).toBeVisible({ timeout: 30_000 });
     await toggle.click();
@@ -35,21 +35,27 @@ test("side chat history survives close, refresh and continuation without implici
     const composer = panel.getByRole("textbox", { name: "Message agent..." });
     await expect(composer).toBeEditable({ timeout: 30_000 });
     await page.setViewportSize({ width: 390, height: 900 });
-    const sideModel = panel.getByRole("button", { name: /^Select model \(/ });
-    await expect(sideModel).toContainText("GPT-6.1 Sol Unified");
+    const sideModel = panel.getByTestId("combined-model-selector");
+    const mainModelName = "Select model (GPT-6.1 Sol)";
+    const sideModelLabel = "GPT-6 Astra";
+    const sideModelName = `Select model (${sideModelLabel})`;
+    await expect(sideModel).toHaveAccessibleName(mainModelName);
     await sideModel.click();
+    const modelSheet = page.getByTestId("agent-controls-model-sheet");
     const settings = page.getByTestId("agent-controls-settings-list");
-    await expect(settings.getByTestId("agent-controls-thinking")).toBeVisible();
+    await expect(settings.getByTestId("agent-controls-thinking-section")).toBeVisible();
     await expect(settings.getByTestId("mode-control")).toBeVisible();
-    await searchAllModels(page, "GPT-6 Astra iChat");
-    const sideModelOption = page.getByTestId("model-row-codex-ichat/gpt-6-astra");
-    await expect(sideModelOption).toBeVisible();
-    await sideModelOption.click();
-    await expect(sideModel).toContainText("GPT-6 Astra iChat");
+    const modelSetting = settings.getByTestId("agent-controls-model").getByRole("button");
+    const sideModelRowId = "model-row-codex-auto/gpt-6-astra";
+    await modelSetting.click();
+    await page.getByTestId("model-search-all-input").fill(sideModelLabel);
+    await page.getByTestId(sideModelRowId).click();
+    await expect(modelSetting).toHaveAccessibleName(sideModelName);
+    await modelSheet.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(modelSheet).toBeHidden();
+    await expect(sideModel).toHaveAccessibleName(sideModelName);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await expect(
-      page.getByRole("button", { name: "Select model (GPT-6.1 Sol Unified)", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: mainModelName, exact: true })).toBeVisible();
     await composer.fill("Reply with exactly SIDE_HISTORY_ONE");
     await composer.press("Enter");
     await expect(panel.getByText("SIDE_HISTORY_ONE", { exact: true })).toBeVisible({
@@ -63,7 +69,7 @@ test("side chat history survives close, refresh and continuation without implici
     expect(originalRowId).toBeTruthy();
     await rows.first().click();
     await expect(panel.getByText("SIDE_HISTORY_ONE", { exact: true })).toBeVisible();
-    await expect(sideModel).toContainText("GPT-6 Astra iChat");
+    await expect(sideModel).toHaveAccessibleName(sideModelName);
     const sideAgentId = originalRowId!.slice("side-chat-history-".length);
     await expect(page.getByTestId(`workspace-tab-agent_${sideAgentId}`)).toHaveCount(0);
     await page.getByTestId(`workspace-tab-side_chat_${agent.id}`).hover();
@@ -81,11 +87,13 @@ test("side chat history survives close, refresh and continuation without implici
       timeout: 30_000,
     });
     await expect(composer).toBeEditable();
-    await expect(sideModel).toContainText("GPT-6 Astra iChat");
+    await expect(sideModel).toHaveAccessibleName(sideModelName);
     await expect(panel.getByTestId("agent-thinking-selector")).toBeVisible();
     await expect(panel.getByTestId("mode-control")).toBeVisible();
     await sideModel.click();
-    await expect(sideModelOption).toBeVisible();
+    await page.getByTestId("model-search-input").fill(sideModelLabel);
+    const sideModelOption = page.getByTestId(sideModelRowId);
+    await expect(sideModelOption).toHaveAttribute("aria-selected", "true");
     const screenshot = testInfo.outputPath("side-chat-controls-restored.png");
     await page.screenshot({ path: screenshot });
     await testInfo.attach("Side Chat controls after refresh", {

@@ -68,6 +68,27 @@ describe("remote menu bar quotas", () => {
         ?.accountId;
     expect(selected([])).toBe(selected([account]));
   });
+  it("shows an unfetched manual account as ready to refresh even without Magpie", () => {
+    const host = {
+      hostId: "remote",
+      hostLabel: "test",
+      checkedAt: 0,
+      state: "not-configured" as const,
+      accounts: [],
+    };
+    const waiting = withAntigravityUsage(host, [
+      { ...native, refresh: "manual", report: { status: "not_fetched" } },
+    ]);
+    expect(waiting.state).toBe("ready");
+    const [item] = menuBarQuotaItems([waiting], Date.parse(account.readAt) + 600_000);
+    expect(item).toMatchObject({
+      title: "Antigravity",
+      summary: "等待手动刷新",
+      remaining: null,
+      cached: false,
+    });
+    expect(item.details).toEqual(["数据来源：test"]);
+  });
   it("strips credentials and non-quota data at both nesting levels", () => {
     const report = deriveMenuBarQuotaReport({
       hostId: "remote",

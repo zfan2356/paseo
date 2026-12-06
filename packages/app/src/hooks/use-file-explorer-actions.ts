@@ -1,39 +1,32 @@
-import {
-  buildWorkspaceExplorerStateKey,
-  normalizeWorkspaceValue,
-  type FileExplorerWorkspaceScope,
-} from "@/file-explorer/scope";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSessionStore, type AgentFileExplorerState } from "@/stores/session-store";
-import { usePanelStore } from "@/stores/panel-store";
 import { revealExplorerDirectory } from "@/file-explorer/tree";
+import { clearFileFilter } from "@/file-explorer/filter";
 import {
-  loadExplorerDirectory,
   type DirectoryListingResult,
   invalidateExplorerDirectoryListings,
 } from "@/file-explorer/directory-listings";
+import {
+  buildWorkspaceExplorerStateKey,
+  expandWorkspaceExplorerPaths,
+  listWorkspaceExplorerDirectory,
+  normalizeWorkspaceValue,
+  revealWorkspaceExplorerEntry,
+  showWorkspaceExplorerEntry,
+  showWorkspaceExplorerHiddenFiles,
+  updateWorkspaceExplorerState,
+  type FileExplorerWorkspaceScope,
+  type WorkspaceFileTree,
+} from "@/file-explorer/workspace-tree";
 import { parentExplorerPath } from "@/utils/explorer-paths";
 
-function createExplorerState(): AgentFileExplorerState {
-  return {
-    listingGeneration: 0,
-    directories: new Map(),
-    isLoading: false,
-    lastError: null,
-    pendingRequest: null,
-    currentPath: ".",
-    history: ["."],
-    lastVisitedPath: ".",
-    selectedEntryPath: null,
-  };
-}
+export { buildWorkspaceExplorerStateKey, type FileExplorerWorkspaceScope };
 
 export function useFileExplorerActions(params: { serverId: string } & FileExplorerWorkspaceScope) {
   const { t } = useTranslation();
   const { serverId, workspaceId, workspaceRoot, sessionAgentId } = params;
   const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
-  const setFileExplorer = useSessionStore((state) => state.setFileExplorer);
   const normalizedWorkspaceRoot = useMemo(
     () => normalizeWorkspaceValue(workspaceRoot),
     [workspaceRoot],
@@ -49,81 +42,72 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
     [serverId, workspaceId, normalizedWorkspaceRoot, sessionAgentId],
   );
 
+  const tree = useMemo<WorkspaceFileTree | null>(
+    () =>
+      workspaceStateKey
+        ? { serverId, stateKey: workspaceStateKey, workspaceRoot: normalizedWorkspaceRoot }
+        : null,
+    [normalizedWorkspaceRoot, serverId, workspaceStateKey],
+  );
+
   const updateExplorerState = useCallback(
     (
       updater: (prev: AgentFileExplorerState) => AgentFileExplorerState,
-    ): AgentFileExplorerState | null => {
-      if (!workspaceStateKey) {
-        return null;
-      }
-      let updated: AgentFileExplorerState | null = null;
-      setFileExplorer(serverId, (prev) => {
-        const next = new Map(prev);
-        const current = next.get(workspaceStateKey) ?? createExplorerState();
-        updated = updater(current);
-        next.set(workspaceStateKey, updated);
-        return next;
-      });
-      return updated;
-    },
-    [serverId, setFileExplorer, workspaceStateKey],
+    ): AgentFileExplorerState | null => (tree ? updateWorkspaceExplorerState(tree, updater) : null),
+    [tree],
   );
 
   const requestDirectoryListing = useCallback(
     async (
       path: string,
       options?: { recordHistory?: boolean; setCurrentPath?: boolean },
-    ): Promise<DirectoryListingResult> => {
-      if (!workspaceStateKey) {
-        return null;
-      }
-      const normalizedPath = path && path.length > 0 ? path : ".";
-      return loadExplorerDirectory({
-        path: normalizedPath,
-        options,
-        updateState: updateExplorerState,
-        fallbackError: t("workspace.fileExplorer.errors.failedToListDirectory"),
-        listDirectory: async () => {
-          if (!normalizedWorkspaceRoot)
-            throw new Error(t("workspace.fileExplorer.states.unavailable"));
-          if (!client) throw new Error(t("workspace.terminal.hostDisconnected"));
-          return client.listDirectory(normalizedWorkspaceRoot, normalizedPath);
-        },
-      });
-    },
-    [client, normalizedWorkspaceRoot, t, updateExplorerState, workspaceStateKey],
+    ): Promise<DirectoryListingResult> =>
+      tree ? listWorkspaceExplorerDirectory(tree, path, options) : null,
+    [tree],
   );
 
+  const selectExplorerEntry = useCallback(
+    (path: string | null) => {
+      updateExplorerState((state) => ({
+        ...state,
+        selectedEntryPath: path,
+      }));
+    },
+    [updateExplorerState],
+  );
+
+  /** Expands to a directory and into it. `select` also selects it and scrolls the tree to it. */
   const revealDirectory = useCallback(
-    async (directoryPath: string) => {
-      if (!workspaceStateKey) return;
-      await revealExplorerDirectory({
+    async (directoryPath: string, { select = false }: { select?: boolean } = {}) => {
+      if (!tree) return;
+      const listed = await revealExplorerDirectory({
         directoryPath,
         requestDirectoryListing,
-        showHiddenFiles: () => {
-          const panel = usePanelStore.getState();
-          if (!panel.explorerShowHiddenFiles) panel.toggleExplorerShowHiddenFiles();
-        },
-        expandPaths: (paths) =>
-          usePanelStore
-            .getState()
-            .setExpandedPathsForWorkspace(workspaceStateKey, (current) =>
-              Array.from(new Set([...current, ...paths])),
-            ),
+        showHiddenFiles: showWorkspaceExplorerHiddenFiles,
+        expandPaths: (paths) => expandWorkspaceExplorerPaths(tree.stateKey, paths),
       });
+      clearFileFilter(tree.stateKey);
+      if (listed && select) showWorkspaceExplorerEntry(tree, directoryPath);
     },
-    [requestDirectoryListing, workspaceStateKey],
+    [requestDirectoryListing, tree],
+  );
+
+  /** Expands to an entry, selects it, and asks the tree to scroll to it. */
+  const revealEntry = useCallback(
+    async (entryPath: string): Promise<boolean> =>
+      tree ? revealWorkspaceExplorerEntry(tree, entryPath) : false,
+    [tree],
   );
 
   const requestFileDownloadToken = useCallback(
-    async (path: string) => {
-      if (!normalizedWorkspaceRoot) {
+    async (path: string, root: string | null = normalizedWorkspaceRoot) => {
+      if (!root) {
         throw new Error(t("workspace.fileExplorer.states.unavailable"));
       }
       if (!client) {
         throw new Error(t("workspace.terminal.hostDisconnected"));
       }
-      const payload = await client.requestDownloadToken(normalizedWorkspaceRoot, path);
+      const payload = await client.requestDownloadToken(root, path);
       if (payload.error) {
         throw new Error(payload.error);
       }
@@ -133,8 +117,8 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
   );
 
   const requestFileBytes = useCallback(
-    async (path: string, maxBytes: number) => {
-      if (!normalizedWorkspaceRoot) {
+    async (path: string, maxBytes: number, root: string | null = normalizedWorkspaceRoot) => {
+      if (!root) {
         throw new Error(t("workspace.fileExplorer.states.unavailable"));
       }
       if (!client) {
@@ -142,7 +126,7 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
       }
       // No request timeout: a large file over a slow relay legitimately takes longer than the
       // 60 s default, and a dead connection still rejects on disconnect.
-      return client.readFile(normalizedWorkspaceRoot, path, undefined, maxBytes, 0);
+      return client.readFile(root, path, undefined, maxBytes, 0);
     },
     [client, normalizedWorkspaceRoot, t],
   );
@@ -221,16 +205,6 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
     [client, normalizedWorkspaceRoot, requestDirectoryListing],
   );
 
-  const selectExplorerEntry = useCallback(
-    (path: string | null) => {
-      updateExplorerState((state) => ({
-        ...state,
-        selectedEntryPath: path,
-      }));
-    },
-    [updateExplorerState],
-  );
-
   const invalidateDirectoryListings = useCallback(
     (retainedPaths: readonly string[]) =>
       invalidateExplorerDirectoryListings(updateExplorerState, retainedPaths),
@@ -240,6 +214,7 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
   return {
     workspaceStateKey,
     revealDirectory,
+    revealEntry,
     requestDirectoryListing,
     invalidateDirectoryListings,
     requestFileDownloadToken,

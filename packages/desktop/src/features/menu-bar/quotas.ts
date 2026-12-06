@@ -23,6 +23,7 @@ export const MagpieActionSchema = z.discriminatedUnion("kind", [
 export type MagpieAction = z.infer<typeof MagpieActionSchema>;
 export const MenuBarQuotaAccountSchema = z.object({
   usageId: label.optional(),
+  needsRefresh: z.boolean().optional(),
   provider: label,
   name: label,
   user: label,
@@ -143,6 +144,7 @@ const MAGPIE_CACHE_MAX_AGE_MS = 300_000;
 const USAGE_CACHE_MAX_AGE_MS = 420_000;
 
 function isQuotaStale(account: QuotaAccount, report: MenuBarQuotaReport, now: number): boolean {
+  if (account.needsRefresh) return false;
   const readAt = Date.parse(account.readAt);
   const maxAgeMs = account.usageId ? USAGE_CACHE_MAX_AGE_MS : MAGPIE_CACHE_MAX_AGE_MS;
   return (
@@ -164,6 +166,7 @@ function accountQuotaItem(
   let summary = account.balance || "暂无额度数据";
   if (account.windows.length > 0) summary = "不限额";
   if (remaining !== null) summary = `剩余 ${remaining}%`;
+  if (account.needsRefresh) summary = "等待手动刷新";
   if (account.error) summary = "额度读取失败";
   if (cached) summary += "（缓存）";
   const details = [

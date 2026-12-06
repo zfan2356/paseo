@@ -60,11 +60,13 @@ export function setupMenuBar({ onShow, onOpenAgent }: MenuBarOptions) {
         throw new Error("此模型或来源不支持个人 Ultra fast。");
     }
     const requestId = randomUUID();
+    // Refresh may discover usage reports before asking for the native quota.
+    const timeoutMs = action.kind === "refresh" ? 60_000 : 35_000;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(requestId);
         reject(new Error("操作超时，请刷新确认设置后再试。"));
-      }, 35_000);
+      }, timeoutMs);
       pending.set(requestId, { senderId: window.webContents.id, resolve, reject, timer });
       window.webContents.send("paseo:menu-bar:action", { requestId, action });
     });

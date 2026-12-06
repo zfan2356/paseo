@@ -47,6 +47,8 @@ export type LegacyMessage =
 export class LegacyWorkerConnection extends EventEmitter implements TerminalWorkerConnection {
   // The legacy handshake has no PID; this adapter is never passed to the process reaper.
   readonly workerPid = 0;
+  // The NDJSON worker predates versioned frames and palette requests.
+  readonly protocolVersion = 0;
   private readonly listings = new Map<string, WorkerListedTerminal[]>();
   private readonly replays = new Set<string>();
   private readonly connection: LegacyConnection;

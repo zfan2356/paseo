@@ -85,7 +85,7 @@ function render(snapshot){
  const focusedKey=active&&active.dataset?active.dataset.key:null;
  const scroll=main.scrollTop;main.replaceChildren();
  const quotaSection=element('section','','');quotaSection.id='section-quotas';
- const quotaHeading=element('h2','','账号额度');quotaHeading.append(element('span','','自动同步'));quotaSection.append(quotaHeading);
+ quotaSection.append(element('h2','','账号额度'));
  const quotaItems=snapshot?snapshot.quotaItems||[]:[];
  for(const [index,item] of quotaItems.entries()){
    const low=item.remaining!==null&&item.remaining<=20;

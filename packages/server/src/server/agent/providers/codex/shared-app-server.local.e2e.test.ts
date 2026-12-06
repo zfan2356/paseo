@@ -14,6 +14,7 @@ import { CodexAppServerClient } from "./app-server-transport.js";
 import { CodexAppServerSocket } from "./shared-app-server.js";
 import { AgentManager } from "../../agent-manager.js";
 import { AgentStorage } from "../../agent-storage.js";
+import { buildProviderRegistry } from "../../provider-registry.js";
 
 const ThreadResponse = z.object({
   thread: z.object({
@@ -238,6 +239,36 @@ describe("shared Codex service", () => {
     }
   });
 
+  test("rejects launch wraps for shared sessions before connecting", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "paseo-shared-codex-wrap-"));
+    try {
+      const logger = createTestLogger();
+      const { codex } = buildProviderRegistry(logger, {
+        providerOverrides: {
+          codex: { env: { PASEO_CODEX_APP_SERVER_SOCKET: path.join(root, "missing.sock") } },
+        },
+      });
+      const provider = codex.createClient(logger);
+      expect(codex.supportsLaunchWrap).toBe(false);
+      expect(provider.supportsLaunchWrap).toBe(false);
+      const launch = { wrap: ["/sandbox/run"] } as const;
+      await expect(
+        provider.createSession({ provider: "codex", cwd: root }, launch),
+      ).rejects.toMatchObject({
+        code: "launch_wrap_unsupported",
+      });
+      await expect(
+        provider.resumeSession(
+          { provider: "codex", sessionId: "thread-id" },
+          { cwd: root },
+          launch,
+        ),
+      ).rejects.toMatchObject({ code: "launch_wrap_unsupported" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("publishes native-client activity through Paseo's managed running state", async () => {
     const fixture = await startFixture();
     const logger = createTestLogger();
@@ -408,9 +439,11 @@ describe("shared Codex service", () => {
         model: "gpt-5.4",
       });
       fixture.sessions.push(resumed);
-      const history: AgentStreamEvent[] = [];
-      for await (const event of resumed.streamHistory()) history.push(event);
-      expect(history.some((event) => event.type === "turn_started")).toBe(true);
+      const resumedEvents: AgentStreamEvent[] = [];
+      resumed.subscribe((event) => resumedEvents.push(event));
+      expect(resumedEvents).toContainEqual(
+        expect.objectContaining({ type: "turn_started", turnId: expect.any(String) }),
+      );
       expect((await resumed.getRuntimeInfo()).sessionId).toBe(handle.sessionId);
       await expect(resumed.startTurn("Must not replace the active turn.")).rejects.toThrow(
         "already active",

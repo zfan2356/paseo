@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -6,7 +6,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { useSessionStore } from "@/stores/session-store";
+import { useViewedAgent } from "@/timeline/use-viewed-agent";
 import type { Theme } from "@/styles/theme";
 import { SideChatHistory } from "./history";
 import { openSideChatPanel, showSideChatHistory } from "./lifecycle";
@@ -31,15 +31,8 @@ export function SideChatContent({
   const key = sideChatKey(serverId, parentAgentId);
   const panel = useSideChatStore((state) => selectSideChatPanel(state, key));
   const visibleSideAgentId = panel?.status === "ready" ? panel.sideAgentId : null;
-  const viewedTimelineSync = useSessionStore(
-    (state) => state.sessions[serverId]?.viewedTimelineSync ?? null,
-  );
-  useEffect(() => {
-    if (!viewedTimelineSync || !visibleSideAgentId) return;
-    const sourceId = `side-chat:${key}`;
-    viewedTimelineSync.replaceVisibleAgentIds(sourceId, [visibleSideAgentId]);
-    return () => viewedTimelineSync.replaceVisibleAgentIds(sourceId, []);
-  }, [key, viewedTimelineSync, visibleSideAgentId]);
+  const viewerId = useId();
+  useViewedAgent({ sourceId: `side-chat:${viewerId}`, serverId, agentId: visibleSideAgentId });
   const back = useCallback(() => showSideChatHistory(key), [key]);
   const retrySideAgentId = panel?.status === "error" ? panel.sideAgentId : undefined;
   const retry = useCallback(() => {

@@ -28,11 +28,12 @@ test("renders formulas with the surrounding text color in the pure black theme",
     await agent.client.sendAgentMessage(agent.agentId, "Render formulas.");
     await agent.client.waitForFinish(agent.agentId, 30_000);
 
-    const formulas = page.locator("[data-paseo-math]");
+    const formulas = page.locator('[role="math"][data-math-source]');
     await expect(formulas).toHaveCount(2);
 
     for (const formula of await formulas.all()) {
       await expect(formula).toHaveCSS("color", "rgb(250, 250, 250)");
+      await expect(formula.locator(".katex-html")).toHaveCSS("color", "rgb(250, 250, 250)");
       await expect(formula.locator("math")).toHaveCSS("color", "rgb(250, 250, 250)");
     }
   } finally {

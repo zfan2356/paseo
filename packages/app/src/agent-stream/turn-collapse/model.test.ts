@@ -16,8 +16,7 @@ function pluginReply(sourceId: string, part = "0"): StreamItem {
   return {
     kind: "plugin",
     id: `math/${sourceId}/${part}`,
-    sourceId,
-    sourceKind: "assistant_message",
+    source: reply(sourceId),
     timestamp: at,
     pluginId: "math",
     pluginItemId: `${sourceId}/${part}`,
@@ -92,6 +91,51 @@ describe("collapseTurns", () => {
     expect(ids(opened.tail)).toEqual(["u", "turn-summary:u", ...ids(rows).slice(1)]);
     expect(opened.nestedItemIds.has("thinking")).toBe(true);
   });
+
+  it("keeps a provider switch and an answered turn visible when its process folds", () => {
+    const items: StreamItem[] = [
+      user("prompt"),
+      shell("first"),
+      {
+        kind: "provider_switch",
+        id: "switch",
+        timestamp: at,
+        fromProvider: "codex",
+        toProvider: "claude",
+      },
+      shell("second"),
+      reply("final"),
+      { kind: "compaction", id: "compaction", status: "completed", timestamp: at },
+    ];
+    for (const item of items) item.turnId = "turn";
+    const result = collapse(items, { process: true });
+    expect(ids(result.tail)).toEqual([
+      "prompt",
+      "turn-summary:prompt",
+      "switch",
+      "final",
+      "compaction",
+    ]);
+    expect(result.hostIdByHiddenRowId.get("second")).toBe("prompt");
+    expect(result.hostIdByFoldedMessageId.has("switch")).toBe(false);
+  });
+
+  it("counts the source of multiple plugin tool cards once in a folded process", () => {
+    const source = shell("call");
+    if (source.payload.source !== "agent") throw new Error("Expected agent tool");
+    source.payload.data.status = "failed";
+    const cards = ["left", "right"].map((part) =>
+      Object.assign(pluginReply("call", part), { source }),
+    );
+    const result = collapse([user("prompt"), ...cards, reply("final")], { process: true });
+    expect(ids(result.tail)).toEqual(["prompt", "turn-summary:prompt", "final"]);
+    expect(result.summaryRowsByHostId.get("prompt")?.process).toEqual({
+      active: false,
+      hasError: true,
+      stepCount: 1,
+    });
+  });
+
   it("keeps every card of the final reply outside the folded turn", () => {
     const items = [
       user("prompt"),
@@ -127,10 +171,10 @@ describe("collapseTurns", () => {
     expect(result.hostIdByFoldedMessageId.get("intermediate")).toBe("prompt");
   });
 
-  it.each([undefined, "thought", "tool_call"] as const)(
-    "does not treat a plugin row with source kind %s as a reply",
-    (sourceKind) => {
-      const card = { ...pluginReply("card"), sourceKind };
+  it.each([undefined, thought("card"), shell("card")])(
+    "does not treat a plugin row replacing %o as a reply",
+    (source) => {
+      const card = { ...pluginReply("card"), source };
       const items = [user("prompt"), shell("call"), card];
       expect(collapse(items).tail).toEqual(items);
       expect(collapse(items).summaryRowsByHostId.size).toBe(0);
@@ -168,7 +212,7 @@ describe("collapseTurns", () => {
   it("stands at its host's timeline position, taking a new row when that position lands", () => {
     const live = collapse([user("u1"), shell("c1"), reply("r1")]);
     expect(live.summaryRowsByHostId.get("u1")).not.toHaveProperty("timelineCursor");
-    const cursor = { epoch: "epoch-1", seq: 7 };
+    const cursor = { epoch: "epoch-1", seq: 7, anchorSeq: 7 };
     const placed = [{ ...user("u1"), timelineCursor: cursor }, shell("c1"), reply("r1")];
     const canonical = collapse(placed, { previousSummaryRowsByHostId: live.summaryRowsByHostId });
     expect(canonical.summaryRowsByHostId.get("u1")).not.toBe(live.summaryRowsByHostId.get("u1"));
@@ -191,11 +235,12 @@ describe("collapseTurns", () => {
     create.payload.data.detail = { type: "unknown", input: { title: "Side fix" }, output: null };
     const finished = shell("finished");
     if (finished.payload.source !== "agent") throw new Error("Expected agent tool");
-    finished.payload.data.name = "agent_notification";
-    finished.payload.data.agentMessage = {
-      event: "finished",
-      sender: { id: "worker", title: "PR helper" },
+    finished.payload.data.name = "agent_finished";
+    finished.payload.data.detail = {
+      type: "plain_text",
+      label: "PR helper",
       text: "Finished",
+      icon: "bot",
     };
     const items: StreamItem[] = [
       user("u1"),

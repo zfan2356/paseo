@@ -1,5 +1,5 @@
 import { MATERIAL_SLOTS } from "@/fork/materials/slots";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -24,9 +24,26 @@ const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMut
  * Desktop docks the side chat into the Side panel as a tab; only compact form
  * factors keep this in-panel overlay.
  */
-export function useSideChatOverlayEnabled(showSideChat: boolean): boolean {
+export function useSideChatOverlayState({
+  serverId,
+  agentId,
+  enabled,
+  isPaneFocused,
+}: {
+  serverId: string;
+  agentId: string | undefined;
+  enabled: boolean;
+  isPaneFocused: boolean;
+}) {
   const isCompact = useIsCompactFormFactor();
-  return showSideChat && isCompact;
+  const key = enabled && isCompact && agentId ? sideChatKey(serverId, agentId) : null;
+  const isOpen = useSideChatStore(
+    (state) => key !== null && selectSideChatPanel(state, key) !== null,
+  );
+  return {
+    showSideChatOverlay: key !== null,
+    isConversationFocused: isPaneFocused && !isOpen,
+  };
 }
 
 export function SideChatOverlay({
@@ -41,6 +58,10 @@ export function SideChatOverlay({
   const { t } = useTranslation();
   const toast = useToast();
   const isCompact = useIsCompactFormFactor();
+  const panelStyle = useMemo(
+    () => (isCompact ? [styles.panel, styles.panelCompact] : styles.panel),
+    [isCompact],
+  );
   const client = useHostRuntimeClient(serverId);
   const key = sideChatKey(serverId, agentId);
   const panel = useSideChatStore((state) => selectSideChatPanel(state, key));
@@ -59,11 +80,7 @@ export function SideChatOverlay({
   if (!panel) return null;
 
   return (
-    <View
-      style={[styles.panel, isCompact ? styles.panelCompact : null]}
-      dataSet={MATERIAL_SLOTS.fullscreen}
-      testID="agent-side-chat-panel"
-    >
+    <View style={panelStyle} dataSet={MATERIAL_SLOTS.fullscreen} testID="agent-side-chat-panel">
       <View style={styles.header}>
         <ThemedMessageCircleQuestionMark size={14} uniProps={mutedColorMapping} />
         <Text style={styles.title}>{t("agentPanel.sideChat.title")}</Text>

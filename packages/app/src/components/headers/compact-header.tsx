@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { TitlebarDragRegion } from "@/components/desktop/titlebar-drag-region";
 import { HeaderToggleButton } from "@/components/headers/header-toggle-button";
 import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
 import {
@@ -18,6 +19,7 @@ import {
   HEADER_INNER_HEIGHT_MOBILE,
   HEADER_TOP_PADDING_MOBILE,
 } from "@/constants/layout";
+import { WindowChromeSafeArea } from "@/utils/desktop-window";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { useTopBand } from "@/window-layout";
 
@@ -76,27 +78,30 @@ export function CompactHeader({
 
   return (
     <IconButtonChromeProvider value="header-island">
-      <View style={rootStyle} dataSet={MATERIAL_SLOTS.header}>
-        <View
-          style={[
-            usesTitlebarHeight ? styles.titlebarRow : styles.row,
-            inDesktopTitlebar && styles.desktopTitlebarDividerSpace,
-          ]}
-        >
-          <View style={styles.island}>
-            {navigation === "menu" ? <SidebarMenuToggle /> : <BackButton onBack={onBack} />}
+      <WindowChromeSafeArea placement="inline" style={styles.chromeContainer}>
+        <TitlebarDragRegion />
+        <View style={rootStyle} dataSet={MATERIAL_SLOTS.header}>
+          <View
+            style={[
+              usesTitlebarHeight ? styles.titlebarRow : styles.row,
+              inDesktopTitlebar && styles.desktopTitlebarDividerSpace,
+            ]}
+          >
+            <View style={styles.island}>
+              {navigation === "menu" ? <SidebarMenuToggle /> : <BackButton onBack={onBack} />}
+            </View>
+            <View style={styles.titleGroup}>
+              <CompactHeaderTitle
+                loading={loading}
+                title={title}
+                titleTestID={titleTestID}
+                subtitle={subtitle}
+              />
+            </View>
+            {actions ? <View style={styles.island}>{actions}</View> : null}
           </View>
-          <View style={styles.titleGroup}>
-            <CompactHeaderTitle
-              loading={loading}
-              title={title}
-              titleTestID={titleTestID}
-              subtitle={subtitle}
-            />
-          </View>
-          {actions ? <View style={styles.island}>{actions}</View> : null}
         </View>
-      </View>
+      </WindowChromeSafeArea>
     </IconButtonChromeProvider>
   );
 }
@@ -155,6 +160,9 @@ function BackButton({ onBack }: { onBack?: () => void }) {
 }
 
 const styles = StyleSheet.create((theme) => ({
+  chromeContainer: {
+    position: "relative",
+  },
   root: {
     paddingHorizontal: theme.spacing[3],
   },

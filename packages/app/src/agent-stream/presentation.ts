@@ -92,8 +92,8 @@ export function createStreamPresentation() {
   let processTail: StreamItem[] = [];
   let processSummaryRows = NO_COLLAPSED_TURNS.summaryRowsByHostId;
 
-  function presentRows(item: StreamItem): StreamItem[] {
-    return [item.kind === "user_message" ? presentUserMessage(item) : item];
+  function presentRow(item: StreamItem): StreamItem {
+    return item.kind === "user_message" ? presentUserMessage(item) : item;
   }
 
   function collapse(
@@ -161,17 +161,13 @@ export function createStreamPresentation() {
       input.display === "full" || input.display === "collapseProcess" ? "detailed" : "overview";
     // Retained history is not reprojected or regrouped on each live text update.
     if (historySource !== input.tail || historyTransform !== input.transform) {
-      historyRows = projectPluginTimelineItems(input.tail, input.transform).flatMap<StreamItem>(
-        (item) => presentRows(item),
-      );
+      historyRows = projectPluginTimelineItems(input.tail, input.transform).map(presentRow);
       historySource = input.tail;
       historyTransform = input.transform;
     }
-    const head: StreamItem[] = [];
-    for (const item of projectPluginTimelineItems(input.head, input.transform, "streaming")) {
-      const blocks = presentRows(item);
-      head.push(...blocks);
-    }
+    const head = projectPluginTimelineItems(input.head, input.transform, "streaming").map(
+      presentRow,
+    );
     const reports = projectReports(historyRows, head);
     if (
       preparedTail !== reports.tail ||
@@ -246,10 +242,13 @@ function collapseProcess(
     previousSummaryRowsByHostId,
   });
   const headIds = new Set(projection.head.map((item) => item.id));
+  const firstLiveRow = rows.findIndex((item) =>
+    headIds.has(item.kind === "turn_summary" ? item.hostId : item.id),
+  );
   return {
     ...projection,
-    tail: rows.filter((item) => !headIds.has(item.id)),
-    head: rows.filter((item) => headIds.has(item.id)),
+    tail: firstLiveRow === -1 ? rows : rows.slice(0, firstLiveRow),
+    head: firstLiveRow === -1 ? [] : rows.slice(firstLiveRow),
     turns,
   };
 }

@@ -12,6 +12,7 @@ export interface E2EWorker {
 
 export interface E2EWorkerOptions {
   forkProviders?: string[];
+  includeCodexTheme?: boolean;
   injectPaseoTools?: boolean;
   daemonConfig?: Record<string, unknown>;
   environment?: Record<string, string>;
@@ -195,6 +196,7 @@ export async function startE2EWorker(
       await enablePaseoTools(paseoHome);
     }
     const daemon = await startIsolatedHostDaemon(serverId, {
+      includeCodexTheme: options.includeCodexTheme,
       paseoHome,
       preserveHome,
       environment: {

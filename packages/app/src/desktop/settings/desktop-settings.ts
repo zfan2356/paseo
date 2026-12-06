@@ -17,9 +17,14 @@ import {
 
 const DESKTOP_SETTINGS_QUERY_KEY = ["desktop-settings"] as const;
 
+export type DesktopUpdateMode = "automatic" | "notify" | "off";
+
 export interface DesktopSettings {
   menuBarQuota?: MenuBarQuotaPreference;
   releaseChannel: ReleaseChannel;
+  updates: {
+    mode: DesktopUpdateMode;
+  };
   notifications: {
     playSound: boolean;
   };
@@ -32,6 +37,7 @@ export interface DesktopSettings {
 export interface DesktopSettingsPatch {
   menuBarQuota?: Partial<MenuBarQuotaPreference>;
   releaseChannel?: ReleaseChannel;
+  updates?: Partial<DesktopSettings["updates"]>;
   notifications?: Partial<DesktopSettings["notifications"]>;
   daemon?: Partial<DesktopSettings["daemon"]>;
 }
@@ -39,6 +45,9 @@ export interface DesktopSettingsPatch {
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   menuBarQuota: { ...DEFAULT_MENU_BAR_QUOTA },
   releaseChannel: "stable",
+  updates: {
+    mode: "automatic",
+  },
   notifications: {
     playSound: true,
   },
@@ -158,8 +167,16 @@ export async function migrateLegacyDesktopSettings(input: {
   await invokeDesktopCommand("migrate_legacy_desktop_settings", input);
 }
 
+function parseUpdateMode(value: unknown): DesktopUpdateMode {
+  if (value === "automatic" || value === "notify" || value === "off") {
+    return value;
+  }
+  return DEFAULT_DESKTOP_SETTINGS.updates.mode;
+}
+
 function parseDesktopSettings(raw: unknown): DesktopSettings {
   const record = isRecord(raw) ? raw : {};
+  const updates = isRecord(record.updates) ? record.updates : {};
   const notifications = isRecord(record.notifications) ? record.notifications : {};
   const daemon = isRecord(record.daemon) ? record.daemon : {};
 
@@ -168,6 +185,9 @@ function parseDesktopSettings(raw: unknown): DesktopSettings {
       record.menuBarQuota,
     ),
     releaseChannel: record.releaseChannel === "beta" ? "beta" : "stable",
+    updates: {
+      mode: parseUpdateMode(updates.mode),
+    },
     notifications: {
       playSound:
         typeof notifications.playSound === "boolean"
@@ -194,6 +214,10 @@ function mergeDesktopSettings(
   return {
     menuBarQuota: { ...DEFAULT_MENU_BAR_QUOTA, ...current.menuBarQuota, ...updates.menuBarQuota },
     releaseChannel: updates.releaseChannel ?? current.releaseChannel,
+    updates: {
+      ...current.updates,
+      ...updates.updates,
+    },
     notifications: {
       ...current.notifications,
       ...updates.notifications,
@@ -208,6 +232,7 @@ function mergeDesktopSettings(
 function normalizePatch(updates: DesktopSettingsPatch): Record<string, unknown> {
   return {
     ...(updates.releaseChannel ? { releaseChannel: updates.releaseChannel } : {}),
+    ...(updates.updates ? { updates: updates.updates } : {}),
     ...(updates.notifications ? { notifications: updates.notifications } : {}),
     ...(updates.daemon ? { daemon: updates.daemon } : {}),
     ...(updates.menuBarQuota ? { menuBarQuota: updates.menuBarQuota } : {}),

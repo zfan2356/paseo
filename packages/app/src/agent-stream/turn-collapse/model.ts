@@ -1,6 +1,7 @@
 import { isTurnBoundary, isTurnTrigger } from "../turn-membership";
 import {
   getStreamItemMessageId,
+  getAssistantReply,
   type StreamItem,
   type ThoughtItem,
   type TimelinePosition,
@@ -58,9 +59,14 @@ function summarizeTurn(
   getGroupedCalls: CollapseTurnsInput["getGroupedCalls"],
 ): OverviewSummary {
   const calls: (ToolCallItem | ThoughtItem)[] = [];
+  const countedSources = new Set<string>();
   for (const item of items) {
-    if ((item.kind === "tool_call" || item.kind === "thought") && !isTurnTrigger(item))
-      calls.push(...(getGroupedCalls(item.id) ?? [item]));
+    const source = item.kind === "plugin" ? item.source : item;
+    if (!source || (source.kind !== "tool_call" && source.kind !== "thought")) continue;
+    if (isTurnTrigger(source) || countedSources.has(source.id)) continue;
+    // One source tool call can render as several plugin cards.
+    countedSources.add(source.id);
+    calls.push(...(getGroupedCalls(source.id) ?? [source]));
   }
   return summarizeToolCalls(calls);
 }
@@ -118,26 +124,22 @@ function summaryRow(
   };
 }
 
-function staysVisibleWhenCollapsed(item: StreamItem): boolean {
-  return isTurnTrigger(item) || item.kind === "compaction";
-}
-
-function isAssistantReply(item: StreamItem): boolean {
+function staysOutsideFold(item: StreamItem, process: boolean): boolean {
   return (
-    item.kind === "assistant_message" ||
-    (item.kind === "plugin" && item.sourceKind === "assistant_message")
+    item.kind === "provider_switch" ||
+    (!process && (isTurnTrigger(item) || item.kind === "compaction"))
   );
 }
 
 function findLastReplyIndex(tail: StreamItem[], start: number, end: number): number {
   for (let index = end - 1; index >= start; index -= 1) {
     const item = tail[index]!;
-    if (!isAssistantReply(item)) continue;
+    if (!getAssistantReply(item)) continue;
     const messageId = getStreamItemMessageId(item);
     // A transformer can split one reply into several cards; keep the whole reply visible.
     while (index > start) {
       const previous = tail[index - 1]!;
-      if (!isAssistantReply(previous) || getStreamItemMessageId(previous) !== messageId) break;
+      if (!getAssistantReply(previous) || getStreamItemMessageId(previous) !== messageId) break;
       index -= 1;
     }
     return index;
@@ -185,7 +187,7 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
         )
       : folded;
     for (const item of revealed) {
-      if (!process && staysVisibleWhenCollapsed(item)) continue;
+      if (staysOutsideFold(item, process)) continue;
       hostIdByFoldedMessageId.set(getStreamItemMessageId(item), host.id);
       if (item.id === host.id) continue;
       if (expanded) nestedItemIds.add(item.id);
@@ -194,9 +196,7 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
     if (process && folded[0]?.id === host.id) output.pop();
     output.push(
       summary,
-      ...(expanded
-        ? revealed
-        : folded.filter((item) => !process && staysVisibleWhenCollapsed(item))),
+      ...(expanded ? revealed : folded.filter((item) => staysOutsideFold(item, process))),
     );
     output.push(...tail.slice(end, runEnd));
   };
@@ -231,19 +231,24 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
   };
 }
 
-function isProcessStep(item: StreamItem): boolean {
-  return item.kind === "thought" || item.kind === "tool_call" || item.kind === "todo_list";
+function processStep(item: StreamItem) {
+  const source = item.kind === "plugin" ? item.source : item;
+  return source?.kind === "thought" || source?.kind === "tool_call" || source?.kind === "todo_list"
+    ? source
+    : null;
 }
 
 function processEnd(items: StreamItem[], start: number, end: number): number {
   let foldedEnd = start;
-  let hasStep = false;
+  let hasReplyAfterStep = false;
   for (let index = start; index < end; index++) {
     const item = items[index]!;
-    if (isProcessStep(item)) {
-      hasStep = true;
+    if (processStep(item)) {
       foldedEnd = index + 1;
-    } else if (hasStep && item.kind === "compaction") {
+      hasReplyAfterStep = false;
+    } else if (getAssistantReply(item)) {
+      hasReplyAfterStep = true;
+    } else if (foldedEnd > start && !hasReplyAfterStep && item.kind === "compaction") {
       foldedEnd = index + 1;
     }
   }
@@ -274,20 +279,22 @@ function describeRun(
   if (end <= start) return null;
   const folded = tail.slice(start, end);
   const summary = summarizeTurn(folded, input.getGroupedCalls);
-  if (!process && !hasWork(summary) && !folded.some(isAssistantReply)) return null;
+  if (!process && !hasWork(summary) && !folded.some(getAssistantReply)) return null;
   const active = !isClosed;
   const expanded = process
     ? processExpanded(input.processExpansion?.get(host.id), active)
     : input.expandedHostIds.has(host.id);
   const turn: CollapsedTurn = { hostId: host.id, expanded, summary: { tools: summary } };
-  if (process)
+  if (process) {
+    const steps = folded.map(processStep).filter((item) => item !== null);
     turn.process = {
       active,
-      hasError: folded.some(
+      hasError: steps.some(
         (item) => item.kind === "tool_call" && item.payload.data.status === "failed",
       ),
-      stepCount: folded.filter(isProcessStep).length,
+      stepCount: new Set(steps.map((item) => item.id)).size,
     };
+  }
   return { host, folded, end, turn };
 }
 
