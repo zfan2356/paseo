@@ -628,6 +628,14 @@ export const es: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "Elige una carpeta de código",
+      open: "Abrir carpeta",
+      parent: "Subir",
+      workspace: "Carpeta del espacio de trabajo",
+      noFolders: "No hay carpetas aquí",
+      noWorkspace: "Abre un espacio de trabajo en este host para explorar sus archivos.",
+    },
     route: {
       loading: "Cargando espacio de trabajo",
       connecting: "Conectando",

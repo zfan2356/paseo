@@ -626,6 +626,14 @@ export const ptBR: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "Escolher uma pasta de código",
+      open: "Abrir pasta",
+      parent: "Subir",
+      workspace: "Pasta do espaço de trabalho",
+      noFolders: "Nenhuma pasta aqui",
+      noWorkspace: "Abra um espaço de trabalho neste host para explorar os arquivos.",
+    },
     route: {
       loading: "Carregando workspace",
       connecting: "Conectando",

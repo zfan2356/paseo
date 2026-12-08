@@ -625,6 +625,14 @@ export const ru: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "Выберите папку с кодом",
+      open: "Открыть папку",
+      parent: "Вверх",
+      workspace: "Папка рабочей области",
+      noFolders: "Здесь нет папок",
+      noWorkspace: "Откройте рабочую область на этом хосте, чтобы просмотреть файлы.",
+    },
     route: {
       loading: "Загрузка рабочего пространства",
       connecting: "Подключение",

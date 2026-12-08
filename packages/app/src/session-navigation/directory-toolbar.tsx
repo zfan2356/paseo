@@ -51,16 +51,16 @@ export function useSessionDirectoryTarget() {
     useShallow((state) => {
       const session = state.sessions[serverId];
       const explicitId = scope.sessionAgentId;
-      const focused = session?.agents.get(session.focusedAgentId ?? "");
-      const saved = savedKey?.startsWith(serverId + ":")
-        ? session?.agents.get(savedKey.slice(serverId.length + 1))
-        : undefined;
-      const roots = session ? visibleSessionAgents(session.agents) : [];
-      const selected = explicitId
-        ? session?.agents.get(explicitId)
-        : [focused, saved, ...roots].find(
-            (candidate) => candidate?.workspaceId === workspaceId && !candidate.archivedAt,
-          );
+      let selected = explicitId ? session?.agents.get(explicitId) : undefined;
+      if (session && !explicitId && !scope.directory) {
+        const focused = session.agents.get(session.focusedAgentId ?? "");
+        const saved = savedKey?.startsWith(serverId + ":")
+          ? session.agents.get(savedKey.slice(serverId.length + 1))
+          : undefined;
+        selected = [focused, saved, ...visibleSessionAgents(session.agents)].find(
+          (candidate) => candidate?.workspaceId === workspaceId && !candidate.archivedAt,
+        );
+      }
       return {
         agent: selected,
         supported: session?.serverInfo?.features?.sessionContext === true,
@@ -96,7 +96,7 @@ export function useSessionDirectoryTarget() {
         refreshError: t("sessionNavigation.refreshError"),
       });
     },
-    enabled: !!client && !!directory && connected && active,
+    enabled: !!agentId && !!client && !!directory && connected && active,
     staleTimeMs: 15000,
     retry: false,
   });

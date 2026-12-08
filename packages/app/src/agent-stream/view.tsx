@@ -107,6 +107,7 @@ import {
 import { createAssistantImageOccurrenceKey } from "@/assistant-image/acquisition-cache";
 import { AssistantSelectionCopySurface } from "@/assistant-selection-copy/surface";
 import { AssistantFileLinkResolverProvider, createInlinePathOpener } from "@/assistant-file-links";
+import { useCodeDirectoryForAssistantLinks } from "@/code-browser/assistant-link-scope";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
 import {
   createWorkspaceFileTabTarget,
@@ -429,6 +430,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
 
     const workspaceRoot = context.cwd?.trim() || "";
+    const browseDirectory = useCodeDirectoryForAssistantLinks({
+      serverId: resolvedServerId,
+      workspaceId: context.workspaceId,
+      cwd: workspaceRoot,
+    });
     const { revealDirectory } = useFileExplorerActions({
       serverId: resolvedServerId,
       workspaceId: context.workspaceId,
@@ -809,6 +815,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             serverId={resolvedServerId}
             workspaceId={context.workspaceId}
             workspaceRoot={workspaceRoot}
+            browseDirectory={browseDirectory}
             onOpenWorkspaceFile={handleInlinePathPress}
             toast={toast}
           >
@@ -832,6 +839,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       },
       [
         agentId,
+        browseDirectory,
         client,
         context.workspaceId,
         handleInlinePathPress,

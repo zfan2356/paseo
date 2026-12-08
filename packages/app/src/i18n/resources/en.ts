@@ -620,6 +620,14 @@ export const en = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "Choose a code folder",
+      open: "Open folder",
+      parent: "Up",
+      workspace: "Workspace folder",
+      noFolders: "No folders here",
+      noWorkspace: "Open a workspace on this host to browse its files.",
+    },
     route: {
       loading: "Loading workspace",
       connecting: "Connecting",

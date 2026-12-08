@@ -15,6 +15,7 @@ export interface InlinePathTarget {
   path: string;
   lineStart?: number;
   lineEnd?: number;
+  verifiedFile?: true;
 }
 
 const FILE_PROTOCOL = "file:";

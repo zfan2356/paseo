@@ -78,14 +78,16 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
   const activeConfig = context.configRef.current;
   const workspaceRoot = activeConfig.workspaceRoot;
   const relativePathBase = activeConfig.relativePathBase;
+  const browseDirectory = activeConfig.browseDirectory;
   const serverId = activeConfig.serverId;
   const resolution = useMemo(
     () =>
       classifyForResolution(stableSource, {
         workspaceRoot,
         relativePathBase,
+        browseDirectory,
       }),
-    [stableSource, workspaceRoot, relativePathBase],
+    [stableSource, workspaceRoot, relativePathBase, browseDirectory],
   );
   const queryKey = useMemo(
     () =>
@@ -109,7 +111,7 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
         ambiguousQuery: resolution.ambiguousQuery,
         token: resolution.token,
         target: resolution.target,
-        workspaceRoot,
+        workspaceRoot: resolution.lookupRoot ?? workspaceRoot,
         getDirectorySuggestions: context.getDirectorySuggestions,
       });
     },
@@ -143,7 +145,7 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
           ambiguousQuery: resolution.ambiguousQuery,
           token: resolution.token,
           target: resolution.target,
-          workspaceRoot,
+          workspaceRoot: resolution.lookupRoot ?? workspaceRoot,
           getDirectorySuggestions: context.getDirectorySuggestions,
         }),
       retry: 0,
@@ -212,8 +214,9 @@ function inspectAssistantFileLink(input: {
   queryClient: ReturnType<typeof useQueryClient>;
   formatNoFileFoundMessage: (token: string) => string;
 }): AssistantFileLinkInspection | null {
-  const { serverId, workspaceRoot, relativePathBase, client } = input.context.configRef.current;
-  const resolution = classifyForResolution(input.source, { workspaceRoot, relativePathBase });
+  const config = input.context.configRef.current;
+  const { serverId, workspaceRoot, client } = config;
+  const resolution = classifyForResolution(input.source, config);
   if (resolution.kind === "resolved" && resolution.value.kind !== "file") {
     return resolution.value.kind === "external" ? { kind: "url", url: resolution.value.url } : null;
   }
@@ -236,6 +239,13 @@ function inspectAssistantFileLink(input: {
               queryClient: input.queryClient,
             })
           : target;
+      if (
+        resolution.kind === "needsLookup" &&
+        resolution.lookupRoot &&
+        input.context.configRef.current.browseDirectory !== resolution.lookupRoot
+      ) {
+        return null;
+      }
       const destination = await resolveInlinePathDestination({
         target: found,
         workspaceRoot: workspaceRoot ?? "",
@@ -293,7 +303,7 @@ function fetchLookup(input: {
         ambiguousQuery: resolution.ambiguousQuery,
         token: resolution.token,
         target: resolution.target,
-        workspaceRoot,
+        workspaceRoot: resolution.lookupRoot ?? workspaceRoot,
         getDirectorySuggestions: input.context.getDirectorySuggestions,
       }),
     retry: 0,
@@ -310,10 +320,7 @@ function openAssistantFileLink(input: {
   openFailedMessage: string;
 }): void {
   const capturedConfig = input.context.configRef.current;
-  const capturedResolution = classifyForResolution(input.source, {
-    workspaceRoot: capturedConfig.workspaceRoot,
-    relativePathBase: capturedConfig.relativePathBase,
-  });
+  const capturedResolution = classifyForResolution(input.source, capturedConfig);
 
   if (capturedResolution.kind === "resolved") {
     void dispatchResolvedLink({
@@ -327,6 +334,8 @@ function openAssistantFileLink(input: {
     return;
   }
 
+  const scopeChanged = () =>
+    capturedConfig.browseDirectory !== input.context.configRef.current.browseDirectory;
   const run = async () => {
     try {
       const target = await fetchLookup({
@@ -336,6 +345,7 @@ function openAssistantFileLink(input: {
         context: input.context,
         queryClient: input.queryClient,
       });
+      if (scopeChanged()) return;
       await dispatchFileTarget({
         target,
         disposition: input.disposition,
@@ -344,6 +354,7 @@ function openAssistantFileLink(input: {
         context: input.context,
       });
     } catch (error) {
+      if (scopeChanged()) return;
       await dispatchUnresolvedError({
         error,
         noFileFoundMessage: input.formatNoFileFoundMessage(capturedResolution.token),
@@ -389,7 +400,7 @@ function assistantFileLinkQueryKey(input: {
   return [
     "assistantFileLink",
     input.serverId ?? null,
-    input.workspaceRoot ?? null,
+    input.resolution.lookupRoot ?? input.workspaceRoot ?? null,
     {
       query: input.resolution.ambiguousQuery,
       path: input.resolution.target.path,

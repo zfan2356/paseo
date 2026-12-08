@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useRouter, type Href } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Globe, SquarePen, SquareTerminal } from "lucide-react-native";
+import { Code2, Globe, SquarePen, SquareTerminal } from "lucide-react-native";
 import invariant from "tiny-invariant";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
@@ -54,7 +54,7 @@ export interface WorkspaceTabLaunchItem {
   terminalIconKey?: string;
   shortcutActionId?: string;
   disabled: boolean;
-  panelKind: WorkspaceTabTarget["kind"];
+  panelKind?: WorkspaceTabTarget["kind"];
   launch: (destination: WorkspaceTabLaunchDestination) => void;
 }
 
@@ -86,6 +86,7 @@ const BUILT_IN_SELECTIONS = {
   diff: { kind: "target", target: { kind: "working_diff" } },
   files: { kind: "target", target: { kind: "files" } },
   browser: { kind: "browser" },
+  codeBrowser: { kind: "code-browser" },
   pullRequest: { kind: "target", target: { kind: "pull_request" } },
 } satisfies Record<BuiltInLaunchItemId, NewTabSelection>;
 
@@ -184,6 +185,14 @@ export function useWorkspaceTabLaunchCatalog(input: {
         hidden: !launcher.showBrowser,
         launch: launchSelection(BUILT_IN_SELECTIONS.browser),
       },
+      codeBrowser: {
+        id: "vscode",
+        label: "VS Code",
+        Icon: Code2,
+        disabled: false,
+        hidden: host !== "main",
+        launch: launchSelection(BUILT_IN_SELECTIONS.codeBrowser),
+      },
       pullRequest: {
         id: "pull-request",
         label: pullRequestPresentation.label(t),
@@ -196,7 +205,9 @@ export function useWorkspaceTabLaunchCatalog(input: {
     };
     const tabItems = getBuiltInLaunchOrder(purpose).flatMap((id) => {
       const item = builtIns[id];
-      return item.hidden || !panelSupportsHost(item.panelKind, host) ? [] : [item];
+      return item.hidden || (item.panelKind && !panelSupportsHost(item.panelKind, host))
+        ? []
+        : [item];
     });
 
     const pluginItems = buildPluginWorkspaceTabLaunchItems({
@@ -232,8 +243,8 @@ export function useWorkspaceTabLaunchCatalog(input: {
     }
     if (surface !== "menu") return groups;
     return groups.flatMap((group) => {
-      const items = group.items.filter((item) =>
-        panelCanLaunchInPane(item.panelKind, panePanelKinds),
+      const items = group.items.filter(
+        (item) => !item.panelKind || panelCanLaunchInPane(item.panelKind, panePanelKinds),
       );
       return items.length > 0 ? [{ ...group, items }] : [];
     });

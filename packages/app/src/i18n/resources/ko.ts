@@ -621,6 +621,14 @@ export const ko: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "코드 폴더 선택",
+      open: "폴더 열기",
+      parent: "위로",
+      workspace: "작업 공간 폴더",
+      noFolders: "하위 폴더 없음",
+      noWorkspace: "이 호스트에서 작업 공간을 열어 파일을 둘러보세요.",
+    },
     route: {
       loading: "워크스페이스 불러오는 중",
       connecting: "연결 중",

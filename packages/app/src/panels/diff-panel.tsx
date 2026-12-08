@@ -29,6 +29,7 @@ import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
 import { defaultChangesState, changesStateSchema } from "@/panels/changes/state";
 import { usePanelState } from "@/panels/use-panel-state";
 import { RenderProfile } from "@/utils/render-profiler";
+import { useCodeDirectoryPanelDescriptor } from "@/code-browser/panel-descriptor";
 const ThemedFileDiff = withUnistyles(FileDiff);
 const ThemedGitCommitHorizontal = withUnistyles(GitCommitHorizontal);
 function useDiffPanelPreferences() {
@@ -98,6 +99,7 @@ function ChangesPanel() {
     serverId,
     directory: directory,
     workspaceDirectory,
+    enabled: isActive,
   });
   const cwd = resolved.cwd;
   const { addFile, canAddToChat } = useAddFileToChat({
@@ -173,6 +175,12 @@ function ChangesPanel() {
   return (
     <View style={styles.container} testID={testID}>
       <SessionDirectoryToolbar selection={selection} checkoutRoot={directory ? cwd : undefined} />
+      {target.directory && !sessionAgentId ? (
+        <Text selectable numberOfLines={2} style={styles.checkoutPath} testID="changes-root-path">
+          {cwd}
+          {resolved.branch ? ` · ${resolved.branch}` : null}
+        </Text>
+      ) : null}
       <RenderProfile id={profileId}>
         <ChangesSurface
           serverId={serverId}
@@ -287,10 +295,12 @@ function useCommitDiffPanelDescriptor(
 export const workingDiffPanelRegistration = definePanel("working_diff", {
   component: ChangesPanel,
   presentation: workingDiffPresentation,
+  useDescriptor: (target) => useCodeDirectoryPanelDescriptor(workingDiffPresentation, target),
 });
 export const changesTreePanelRegistration = definePanel("changes_tree", {
   component: ChangesPanel,
   presentation: changesTreePresentation,
+  useDescriptor: (target) => useCodeDirectoryPanelDescriptor(changesTreePresentation, target),
 });
 export const commitDiffPanelRegistration = definePanel("commit_diff", {
   component: CommitDiffPanel,
@@ -330,6 +340,11 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foregroundMuted,
     textAlign: "center",
   },
+  checkoutPath: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    padding: theme.spacing[2],
+  },
   errorText: {
     fontSize: theme.fontSize.base,
     color: theme.colors.destructive,
@@ -340,13 +355,15 @@ function useChangesDirectory({
   serverId,
   directory,
   workspaceDirectory,
+  enabled,
 }: {
   serverId: string;
   directory?: string;
   workspaceDirectory: string | null | undefined;
+  enabled: boolean;
 }) {
   const candidate = directory ?? workspaceDirectory;
-  const query = useCheckoutStatusQuery({ serverId, cwd: candidate ?? "" });
+  const query = useCheckoutStatusQuery({ serverId, cwd: candidate ?? "", enabled });
   const cwd =
     directory && candidate
       ? checkoutDirectory({ directory: candidate, status: query.status })
@@ -355,5 +372,6 @@ function useChangesDirectory({
     cwd,
     loading: directory !== undefined && query.isLoading,
     error: query.error?.message ?? null,
+    branch: query.status?.currentBranch,
   };
 }

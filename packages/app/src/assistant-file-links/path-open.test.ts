@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
-import { resolveInlinePathOpen } from "./path-open";
+import { afterEach, expect, it, vi } from "vitest";
+import { resolveInlinePathDestination, resolveInlinePathOpen } from "./path-open";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -47,6 +47,29 @@ it("preserves explicit directory destinations and file line references", async (
   ).resolves.toEqual({ kind: "file" });
 });
 
+it("opens a file already located by the daemon without probing or searching again", async () => {
+  const listDirectory = vi.fn();
+  const getDirectorySuggestions = vi.fn();
+  await expect(
+    resolveInlinePathDestination({
+      workspaceRoot: "/wxg",
+      target: {
+        raw: "code.py:12",
+        path: "/wxg/linked/src/code.py",
+        lineStart: 12,
+        verifiedFile: true,
+      },
+      resolveRelativeFiles: true,
+      client: { listDirectory, getDirectorySuggestions },
+    }),
+  ).resolves.toEqual({
+    kind: "file",
+    location: { path: "linked/src/code.py", lineStart: 12 },
+  });
+  expect(listDirectory).not.toHaveBeenCalled();
+  expect(getDirectorySuggestions).not.toHaveBeenCalled();
+});
+
 it("keeps unavailable probes and external paths on the existing file-open path", async () => {
   for (const file of ["Makefile", "/external/folder", "C:/external/folder"]) {
     await expect(
@@ -66,7 +89,6 @@ it("opens an existing absolute folder outside the workspace without a trailing s
   await writeFile(file, "notes");
 
   const { classifyForResolution } = await import("./resolver");
-  const { resolveInlinePathDestination } = await import("./path-open");
   const client = {
     listDirectory: (cwd: string, requestedPath: string) => {
       const absolute = path.resolve(cwd, requestedPath);

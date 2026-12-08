@@ -251,6 +251,24 @@ describe("classifyForResolution", () => {
     });
   });
 
+  it("uses the selected directory for ambiguous names and honors qualified links", () => {
+    const context = { ...CONTEXT, browseDirectory: "/worktrees/selected" };
+    expect(
+      classifyForResolution({ href: "file.ts:12", sourceType: "inline-code" }, context),
+    ).toMatchObject({
+      kind: "needsLookup",
+      ambiguousQuery: "file.ts",
+      lookupRoot: "/worktrees/selected",
+    });
+    expect(
+      classifyForResolution({ href: "src/file.ts", sourceType: "inline-code" }, context),
+    ).not.toHaveProperty("lookupRoot");
+    expect(classifyForResolution({ href: "/worktrees/other/file.ts" }, context)).toMatchObject({
+      kind: "resolved",
+      value: { target: { path: "/worktrees/other/file.ts" } },
+    });
+  });
+
   it("keeps explicit external URLs external", () => {
     const result = classifyForResolution({ href: "http://dumm.md", text: "dumm.md" }, CONTEXT);
 
@@ -385,6 +403,7 @@ describe("fetchDaemonResolution", () => {
       path: "/Users/test/project/packages/app/src/file.ts",
       lineStart: 12,
       lineEnd: undefined,
+      verifiedFile: true,
     });
   });
 
@@ -455,6 +474,7 @@ describe("resolveMissingNestedRelativeFile", () => {
     expect(result).toEqual({
       ...target,
       path: "/Users/test/project/repo-a/schema/x.md",
+      verifiedFile: true,
     });
   });
 
@@ -469,7 +489,7 @@ describe("resolveMissingNestedRelativeFile", () => {
       getDirectorySuggestions,
     });
 
-    expect(result).toEqual(target);
+    expect(result).toEqual({ ...target, verifiedFile: true });
   });
 
   it("keeps the original target when suggestions are empty", async () => {

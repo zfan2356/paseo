@@ -19,6 +19,7 @@ export interface AssistantFileLinkSource {
 export interface AssistantFileLinkContext {
   workspaceRoot?: string;
   relativePathBase?: string;
+  browseDirectory?: string;
 }
 
 export interface DirectorySuggestionEntry {
@@ -52,6 +53,7 @@ export type AssistantFileLinkResolution =
       ambiguousQuery: string;
       token: string;
       target: InlinePathTarget;
+      lookupRoot?: string;
     };
 
 export interface FetchDaemonResolutionInput {
@@ -103,6 +105,7 @@ export async function fetchDaemonResolution({
   return {
     ...target,
     path: joinWorkspacePath(trimmedRoot, match.path),
+    verifiedFile: true,
   };
 }
 
@@ -201,11 +204,17 @@ export function classifyForResolution(
     return { kind: "resolved", value: { kind: "ignored" } };
   }
 
+  const ambiguousQuery = getAmbiguousSuggestionQuery(classification.target, workspaceRoot);
+  const lookupRoot =
+    context.browseDirectory && !/[\\/]/.test(token) && !ambiguousQuery.includes("/")
+      ? context.browseDirectory
+      : undefined;
   return {
     kind: "needsLookup",
-    ambiguousQuery: getAmbiguousSuggestionQuery(classification.target, workspaceRoot),
+    ambiguousQuery,
     token,
     target: classification.target,
+    ...(lookupRoot ? { lookupRoot } : {}),
   };
 }
 

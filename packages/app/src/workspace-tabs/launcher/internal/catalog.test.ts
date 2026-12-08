@@ -10,6 +10,7 @@ describe("getBuiltInLaunchOrder", () => {
       "diff",
       "files",
       "browser",
+      "codeBrowser",
       "pullRequest",
     ]);
   });

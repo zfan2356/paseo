@@ -157,6 +157,8 @@ import {
   type WorkspaceDesktopTabRowItem,
 } from "@/screens/workspace/workspace-desktop-tabs-row";
 import { useDesktopBrowserNewTabRequests } from "@/desktop/browser/new-tab-requests";
+import { CodeDirectoryPicker } from "@/code-browser/directory-picker";
+import { openCodeDirectory } from "@/code-browser/open-directory";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import { useWorkspaceExplorerControls } from "@/screens/workspace/workspace-explorer-toggle";
 import { WindowChromeRegion } from "@/utils/desktop-window";
@@ -1858,6 +1860,20 @@ function WorkspaceScreenContent({
     [createWorkspaceTab, persistenceKey],
   );
 
+  const [codeDirectoryPickerOpen, setCodeDirectoryPickerOpen] = useState(false);
+  const closeCodeDirectoryPicker = useCallback(() => setCodeDirectoryPickerOpen(false), []);
+  const handleOpenCodeDirectory = useCallback(
+    (selection: { serverId: string; workspaceId: string; directory: string }) => {
+      closeCodeDirectoryPicker();
+      openCodeDirectory({
+        ...selection,
+        isCompact: isMobile,
+        navigate: selection.serverId !== normalizedServerId,
+      });
+    },
+    [closeCodeDirectoryPicker, isMobile, normalizedServerId],
+  );
+
   const launchWorkspaceTab = useCallback(
     (selection: NewTabSelection, destination: WorkspaceTabLaunchDestination) => {
       if (!persistenceKey) {
@@ -1872,6 +1888,10 @@ function WorkspaceScreenContent({
       };
       if (selection.kind === "target") {
         openTarget(selection.target);
+        return;
+      }
+      if (selection.kind === "code-browser") {
+        setCodeDirectoryPickerOpen(true);
         return;
       }
       if (selection.kind === "agent") {
@@ -3733,6 +3753,14 @@ function WorkspaceScreenContent({
           onClose={closeImportSheet}
           onImportedAgent={handleImportedAgent}
           onImported={navigateToImportedAgent}
+        />
+        <CodeDirectoryPicker
+          routeFocused={isRouteFocused}
+          visible={codeDirectoryPickerOpen}
+          serverId={normalizedServerId}
+          workspaceId={normalizedWorkspaceId}
+          onClose={closeCodeDirectoryPicker}
+          onOpen={handleOpenCodeDirectory}
         />
         <WorkspaceTabRenameModal
           renamingTab={isRouteFocused ? renamingTab : null}

@@ -618,6 +618,14 @@ export const zhCN: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "选择代码目录",
+      open: "打开目录",
+      parent: "上一级",
+      workspace: "工作区目录",
+      noFolders: "没有子目录",
+      noWorkspace: "请先在这台主机上打开一个工作区。",
+    },
     route: {
       loading: "正在加载 workspace",
       connecting: "正在连接",

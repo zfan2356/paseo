@@ -52,3 +52,16 @@ it("isolates explicit directory comparison choices across sessions and paths", (
     workingDiffComparisonKey({ ...checkout, sessionAgentId: "one", cwd: "/other" }),
   );
 });
+
+it("starts standalone directories with uncommitted changes and keeps comparisons separate", () => {
+  const selected = { ...checkout, directory: "/worktree-one" };
+  const updated = selectWorkingDiffComparisonInState(emptyState(), {
+    ...selected,
+    comparison: "base",
+  });
+  expect(resolveWorkingDiffComparisonFromState(updated, selected)).toBe("base");
+  expect(
+    resolveWorkingDiffComparisonFromState(updated, { ...selected, directory: "/worktree-two" }),
+  ).toBe("uncommitted");
+  expect(resolveWorkingDiffComparisonFromState(updated, checkout)).toBe("all");
+});

@@ -197,6 +197,7 @@ describe("useFileLink", () => {
             path: "/Users/test/project/docs/dumm.md",
             lineStart: undefined,
             lineEnd: undefined,
+            verifiedFile: true,
           },
           disposition: "preferred",
         },

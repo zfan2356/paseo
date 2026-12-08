@@ -1,5 +1,6 @@
 import { seedMockAgentWorkspace, openAgentRoute } from "../support/helpers/mock-agent";
-import { writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import { openFileFromExplorer } from "../support/helpers/file-explorer";
@@ -12,7 +13,10 @@ import {
   expectTabTitleFits,
 } from "../support/helpers/launcher";
 import { seedWorkspace } from "../support/helpers/seed-client";
+import { addConnectedHostAndReload } from "../support/helpers/hosts";
+import { startIsolatedHostDaemon } from "../support/helpers/isolated-host-daemon";
 import { parseWsJsonFrame } from "../support/helpers/ws-frames";
+import { buildDeterministicWorkspaceTabId } from "../../src/workspace-tabs/identity";
 import {
   ensureExplorerSidebar,
   openFilesPanel,
@@ -28,6 +32,182 @@ const LAYOUT_VIEWPORTS = {
   compact: { width: 390, height: 844 },
   wide: { width: 1280, height: 900 },
 };
+
+test("VS Code opens the chosen worktree's files and changes beside the current agent", async ({
+  page,
+}, testInfo) => {
+  testInfo.setTimeout(120_000);
+  const workspace = await seedWorkspace({ repoPrefix: "code-browser-", git: false });
+  try {
+    const root = workspace.workspaceDirectory;
+    const primary = path.join(root, "project");
+    const worktrees = path.join(root, "worktrees");
+    const linked = path.join(worktrees, "linked");
+    await mkdir(primary);
+    await mkdir(worktrees);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: primary });
+    git("init", "-b", "primary");
+    await writeFile(path.join(primary, "code.py"), "value = 'base'\n");
+    git("add", "code.py");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "Base");
+    git("worktree", "add", "-b", "linked", linked);
+    await writeFile(path.join(primary, "code.py"), "value = 'primary checkout'\nextra = 1\n");
+    await writeFile(path.join(linked, "code.py"), "value = 'linked checkout'\n");
+
+    const agent = await workspace.client.createAgent({
+      cwd: root,
+      workspaceId: workspace.workspaceId,
+      provider: "mock",
+      title: "Directory browser session",
+      model: "e2e-fast-stream",
+      modeId: "load-test",
+      featureValues: { mockStreamingAssistantResponse: "Open `code.py:1`." },
+    });
+    await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: agent.id });
+    const main = page.getByTestId("workspace-pane-main");
+    await expect(main.getByRole("textbox", { name: "Message agent..." })).toBeEnabled();
+    const originalURL = page.url();
+
+    const pick = async (...names: string[]) => {
+      await main.getByTestId("workspace-new-tab-button").click();
+      await page.getByRole("menuitem", { name: "VS Code", exact: true }).click();
+      const dialog = page.getByTestId("code-browser-directory-picker");
+      await expect(dialog.getByTestId("code-browser-confirm")).toBeEnabled();
+      const switchRoot = dialog.getByTestId("code-browser-switch-root");
+      if (await switchRoot.isVisible()) await switchRoot.click();
+      await expect(dialog.getByTestId("code-browser-path")).toHaveText(root);
+      for (const name of names) await dialog.getByRole("button", { name, exact: true }).click();
+      await dialog.getByTestId("code-browser-confirm").click();
+      await expect(dialog).toBeHidden();
+    };
+
+    await pick("worktrees", "linked");
+    const explorer = explorerSidebar(page);
+    const scopedTab = (kind: "files" | "changes_tree", directory: string) =>
+      explorer.getByTestId(
+        `workspace-tab-${buildDeterministicWorkspaceTabId({ kind, directory })}`,
+      );
+    await expect(explorer.getByTestId("files-root-path").filter({ visible: true })).toHaveText(
+      linked,
+    );
+    await expect(main.getByRole("textbox", { name: "Message agent..." })).toBeEnabled();
+    expect(page.url()).toBe(originalURL);
+
+    await scopedTab("changes_tree", linked).click();
+    await expect(explorer.getByTestId("changes-root-path").filter({ visible: true })).toContainText(
+      `${linked} · linked`,
+    );
+    await expect(
+      explorer.getByTestId("changes-selected-diff-stat").filter({ visible: true }),
+    ).toContainText("+1");
+    await explorer.getByTestId("diff-tree-file-0").filter({ visible: true }).click();
+    await expect(main.getByTestId("git-diff-canvas").filter({ visible: true })).toBeVisible();
+
+    await scopedTab("files", linked).click();
+    await explorer
+      .getByTestId("file-explorer-tree-scroll")
+      .filter({ visible: true })
+      .getByText("code.py", { exact: true })
+      .click();
+    await expect(page.getByTestId("file-source-editor").filter({ visible: true })).toContainText(
+      "linked checkout",
+    );
+
+    await pick("project");
+    await expect(explorer.getByTestId("files-root-path").filter({ visible: true })).toHaveText(
+      primary,
+    );
+    await scopedTab("changes_tree", primary).click();
+    await expect(explorer.getByTestId("changes-root-path").filter({ visible: true })).toContainText(
+      `${primary} · primary`,
+    );
+    await expect(
+      explorer.getByTestId("changes-selected-diff-stat").filter({ visible: true }),
+    ).toContainText("+2");
+    await explorer.getByTestId("diff-tree-file-0").filter({ visible: true }).click();
+    await expect(main.getByTestId("git-diff-canvas").filter({ visible: true })).toBeVisible();
+    await page.getByRole("button", { name: "Directory browser session", exact: true }).click();
+    await expect(main.getByRole("textbox", { name: "Message agent..." })).toBeEnabled();
+    expect(page.url()).toBe(originalURL);
+
+    await workspace.client.sendAgentMessage(agent.id, "Show the linked file.");
+    await workspace.client.waitForFinish(agent.id, 30_000);
+    const reference = main.getByText("code.py:1", { exact: true });
+
+    for (const [directory, content] of [
+      [linked, "linked checkout"],
+      [primary, "primary checkout"],
+    ]) {
+      await scopedTab("files", directory).click();
+      await reference.click();
+      await expect(page.getByTestId("file-source-editor").filter({ visible: true })).toContainText(
+        content,
+      );
+      await page.getByRole("button", { name: "Directory browser session", exact: true }).click();
+    }
+
+    await pick();
+    await scopedTab("changes_tree", root).click();
+    await expect(explorer.getByTestId("changes-not-git").filter({ visible: true })).toBeVisible();
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+test("VS Code opens a folder on the selected host", async ({ page }, testInfo) => {
+  testInfo.setTimeout(120_000);
+  const primary = await seedWorkspace({ repoPrefix: "code-browser-primary-", git: false });
+  try {
+    const host = await startIsolatedHostDaemon("code-browser-secondary");
+    try {
+      const remote = await seedWorkspace({
+        repoPrefix: "code-browser-secondary-",
+        git: false,
+        port: host.port,
+      });
+      try {
+        const folder = path.join(remote.workspaceDirectory, "remote-project");
+        await mkdir(folder);
+        await writeFile(path.join(folder, "remote.py"), "host = 'secondary'\n");
+        await gotoWorkspace(page, primary.workspaceId);
+        await addConnectedHostAndReload(page, {
+          serverId: host.serverId,
+          port: host.port,
+          label: "Code browser test host",
+        });
+
+        await page
+          .getByTestId("workspace-pane-main")
+          .getByTestId("workspace-new-tab-button")
+          .click();
+        await page.getByRole("menuitem", { name: "VS Code", exact: true }).click();
+        const dialog = page.getByTestId("code-browser-directory-picker");
+        await dialog.getByTestId("code-browser-host").click();
+        await page.getByRole("menuitem", { name: "Code browser test host", exact: true }).click();
+        await expect(dialog.getByTestId("code-browser-confirm")).toBeEnabled();
+        const switchRoot = dialog.getByTestId("code-browser-switch-root");
+        if (await switchRoot.isVisible()) await switchRoot.click();
+        await expect(dialog.getByTestId("code-browser-path")).toHaveText(remote.workspaceDirectory);
+        await dialog.getByRole("button", { name: "remote-project", exact: true }).click();
+        await dialog.getByTestId("code-browser-confirm").click();
+        await expect(page).toHaveURL(new RegExp(`/h/${host.serverId}/workspace/`));
+        await expect(
+          explorerSidebar(page).getByTestId("files-root-path").filter({ visible: true }),
+        ).toHaveText(folder);
+        await openFileFromExplorer(page, "remote.py");
+        await expect(
+          page.getByTestId("file-source-editor").filter({ visible: true }),
+        ).toContainText("host = 'secondary'");
+      } finally {
+        await remote.cleanup();
+      }
+    } finally {
+      await host.close();
+    }
+  } finally {
+    await primary.cleanup();
+  }
+});
 
 // The previous layout stays on screen for a few renders after the resize. Wait for the shell to
 // switch so the next step reads the layout it resized to.

@@ -71,18 +71,20 @@ export async function resolveInlinePathDestination(input: {
   const { target, workspaceRoot, client } = input;
   const normalized = normalizeInlinePathTarget(target.path, workspaceRoot);
   if (!normalized) return null;
-  const destination = await resolveInlinePathOpen({
-    ...normalized,
-    lineStart: target.lineStart,
-    workspaceRoot,
-    client,
-  });
+  const destination: PathOpenTarget = target.verifiedFile
+    ? { kind: "file" }
+    : await resolveInlinePathOpen({
+        ...normalized,
+        lineStart: target.lineStart,
+        workspaceRoot,
+        client,
+      });
   if (destination.kind !== "file") {
     return { kind: destination.kind, path: destination.directoryPath };
   }
   if (!normalized.file) return null;
   const resolvedTarget =
-    input.resolveRelativeFiles && client
+    input.resolveRelativeFiles && client && !target.verifiedFile
       ? await resolveMissingNestedRelativeFile({
           target,
           workspaceRoot,

@@ -49,6 +49,7 @@ stays authoritative for intent and design.
 | [ink-tui-caret-visibility.md](ink-tui-caret-visibility.md)                 | Visible caret for Ink TUIs on the WebGL renderer                                      |
 | [kitty-graphics-ack.md](kitty-graphics-ack.md)                             | Kitty graphics ACKs answered on stdin, never typed at the prompt                      |
 | [chrome-link-opener.md](chrome-link-opener.md)                             | Host-window links open in Google Chrome                                               |
+| [code-browser.md](code-browser.md)                                         | Open any code folder or worktree from the workspace tab menu                          |
 | [codex-appearance-theme.md](codex-appearance-theme.md)                     | Codex charcoal appearance theme                                                       |
 | [codex-gpt6-fast-mode.md](codex-gpt6-fast-mode.md)                         | Expose Codex Fast for supported GPT-6 models                                          |
 | [codex-goal-control.md](codex-goal-control.md)                             | User-directed Codex goal control through the existing Paseo tool path                 |

@@ -13,6 +13,7 @@ import { usePaneContext } from "@/panels/pane-context";
 import { definePanel, type PanelPresentation } from "@/panels/panel-registry";
 import { useAddFileToChat } from "@/panels/use-add-file-to-chat";
 import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
+import { useCodeDirectoryPanelDescriptor } from "@/code-browser/panel-descriptor";
 
 const ThemedFiles = withUnistyles(Files);
 const filesPanelPresentation = {
@@ -60,8 +61,8 @@ function FilesPanel() {
     <View style={styles.fill}>
       <SessionDirectoryToolbar selection={selection} />
       {directory ? (
-        <Text selectable style={styles.path}>
-          {serverId} · {directory}
+        <Text selectable style={styles.path} testID="files-root-path">
+          {directory}
         </Text>
       ) : null}
       <FileExplorerPane
@@ -80,6 +81,7 @@ function FilesPanel() {
 export const filesPanelRegistration = definePanel("files", {
   component: FilesPanel,
   presentation: filesPanelPresentation,
+  useDescriptor: (target) => useCodeDirectoryPanelDescriptor(filesPanelPresentation, target),
 });
 
 const styles = StyleSheet.create((theme) => ({

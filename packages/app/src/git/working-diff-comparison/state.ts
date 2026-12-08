@@ -24,6 +24,8 @@ function normalizeCwd(cwd: string): string {
 export function workingDiffComparisonKey(input: WorkingDiffCheckoutIdentity): string {
   if (input.sessionAgentId)
     return `working-diff:session=${JSON.stringify([input.serverId, input.sessionAgentId, input.directory ?? input.cwd])}`;
+  if (input.directory)
+    return `working-diff:directory=${JSON.stringify([input.serverId, input.workspaceId, input.directory])}`;
   const workspaceId = input.workspaceId?.trim();
   const checkout = workspaceId
     ? `workspace=${encodeURIComponent(workspaceId)}`
@@ -51,5 +53,6 @@ export function resolveWorkingDiffComparisonFromState(
   state: WorkingDiffComparisonState,
   input: WorkingDiffCheckoutIdentity,
 ): WorkingDiffComparison {
-  return state.overrides[workingDiffComparisonKey(input)]?.comparison ?? "all";
+  const defaultComparison = input.directory && !input.sessionAgentId ? "uncommitted" : "all";
+  return state.overrides[workingDiffComparisonKey(input)]?.comparison ?? defaultComparison;
 }

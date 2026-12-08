@@ -627,6 +627,14 @@ export const ja: TranslationResources = {
     },
   },
   workspace: {
+    codeBrowser: {
+      choose: "コードのフォルダーを選択",
+      open: "フォルダーを開く",
+      parent: "上へ",
+      workspace: "ワークスペースのフォルダー",
+      noFolders: "フォルダーがありません",
+      noWorkspace: "このホストでワークスペースを開いてファイルを閲覧してください。",
+    },
     route: {
       loading: "ワークスペースを読み込み中",
       connecting: "接続中",
