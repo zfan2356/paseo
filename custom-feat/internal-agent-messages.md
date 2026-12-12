@@ -11,10 +11,16 @@ attribution, the user still found orchestration conversations too crowded:
 long reports, finish notifications and the main agent's answers competed in chat.
 On November 6, 2026 the user requested compact, expandable reports and a combined
 presentation for an adjacent report and completion notification.
+On December 12, 2026 the user asked to receive completion reports during long
+turns after two reports waited nearly an hour for the parent to finish.
 
 ## Design
 
-- Upstream owns delivery, authenticated provenance and provider history.
+- The fork queues ordinary agent prompts by default. Automatic finish reports
+  follow upstream's `steer` policy so the parent can use a result in the same
+  turn. See [agent lifecycle](../docs/agent-lifecycle.md) for batching and
+  providers that require delivery at the next turn.
+- Upstream owns authenticated provenance and provider history.
   The client groups received reports after plugin transforms, without changing
   canonical rows, prompts, notifications or stored context.
 - Reports use the existing expandable badge and per-agent expansion store.
@@ -32,8 +38,8 @@ presentation for an adjacent report and completion notification.
 - The fork module is `packages/app/src/agent-stream/agent-reports/`. Its seams
   are stream presentation, user-row rendering, search ownership and a client-only
   field on `UserMessageItem`. The existing server search also indexes report and
-  completion text, retaining individual source locations. No protocol fields,
-  delivery behavior or stored records change.
+  completion text, retaining individual source locations. Presentation leaves
+  the protocol and stored records unchanged.
 
 ## October 23 upstream integration
 

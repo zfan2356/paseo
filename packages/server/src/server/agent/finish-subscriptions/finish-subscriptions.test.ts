@@ -1092,14 +1092,14 @@ describe("suppressing redundant finished notices after an explicit child report"
     expect(state.delivery.prompts[1]).toContain("Done after bash");
   });
 
-  test("finish notifications default to activeTurnBehavior queue", async () => {
+  test("finish notifications default to activeTurnBehavior steer", async () => {
     const state = await scenario();
     await state.service.register(intent);
     await until(() => state.observation.waits.length === 1);
 
     state.observation.waits[0]!.result.resolve(outcome("idle", "child", "All tests passed"));
     await until(() => state.delivery.prompts.length === 1);
-    expect(state.delivery.behaviors).toEqual(["queue"]);
+    expect(state.delivery.behaviors).toEqual(["steer"]);
   });
 });
 
@@ -1495,7 +1495,8 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
     }
 
     function notifications(session: ControllableSession): Array<{ id: string; senderId: string }> {
-      return [...session.turns.map(({ prompt }) => prompt), ...session.steers]
+      return session.turns
+        .flatMap(({ prompt, steers }) => [prompt, ...steers])
         .flatMap((prompt) => parseAgentMessages(prompt) ?? [])
         .flatMap(({ id, source }) =>
           source?.kind === "agent-notification" ? [{ id, senderId: source.agentId }] : [],
@@ -1537,6 +1538,44 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       close,
     };
   }
+
+  test("a worker reports into the lead's running turn while a human follow-up stays queued", async () => {
+    const home = await mkdtemp(join(tmpdir(), "finish-running-lead-"));
+    homes.push(home);
+    const daemon = await openIntegratedDaemon(home, { canSteer: true, manualTimers: true });
+    try {
+      const lead = await daemon.createAgent("Lead", "ws-lead");
+      await daemon.sendHumanPrompt(lead.id, "Delegate");
+      await until(() => lead.session.turns.length === 1);
+      const worker = await daemon.startWorker(lead.id, "Worker", true);
+      await until(() => worker.session.turns.length === 1);
+      const followUp = await daemon.sendHumanPrompt(lead.id, "Next task");
+
+      worker.session.completeTurn("Work complete");
+      await expect
+        .poll(async () => (await daemon.delivery.list(lead.id)).items.length, { timeout: 10_000 })
+        .toBe(2);
+      await daemon.tickTimers();
+      await until(() => lead.session.steers.length === 1);
+      expect(parseAgentMessage(lead.session.steers[0]!)).toMatchObject({
+        source: { kind: "agent-notification", agentId: worker.id, event: "finished" },
+        text: expect.stringContaining("Work complete"),
+      });
+      expect(lead.session.turns).toHaveLength(1);
+      expect(daemon.manager.hasInFlightRun(lead.id)).toBe(true);
+      await until(() => daemon.manager.getAgentWaitingOn(lead.id) === 0);
+      expect(await daemon.delivery.list(lead.id)).toMatchObject({
+        items: [{ id: followUp.messageId, state: "queued" }],
+      });
+
+      lead.session.completeTurn("Reviewed");
+      await daemon.tickTimers();
+      await expect(followUp.dispatched).resolves.toBe("turn_started");
+      expect(lead.session.turns.map((turn) => turn.prompt)).toEqual(["Delegate", "Next task"]);
+    } finally {
+      await daemon.close();
+    }
+  });
 
   test("a lead that ended its turn waits on the agents it started until each reports", async () => {
     const home = await mkdtemp(join(tmpdir(), "finish-waiting-on-"));
@@ -1663,7 +1702,7 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
     }
   });
 
-  test("reciprocal subscriptions queue their finish notices on steering providers", async () => {
+  test("reciprocal subscriptions settle when the lead finishes inside the notification window", async () => {
     const home = await mkdtemp(join(tmpdir(), "finish-reciprocal-steer-"));
     homes.push(home);
     const daemon = await openIntegratedDaemon(home, {
@@ -1710,9 +1749,7 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
 
       b.session.completeTurn("B done");
       await until(() => daemon.delivery.hasPending(a.id));
-      await daemon.tickTimers();
       expect(a.session.steers).toHaveLength(1);
-      expect(a.session.turns).toHaveLength(1);
 
       a.session.completeTurn("A done");
       await until(() => daemon.delivery.hasPending(b.id));
@@ -1794,7 +1831,8 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       b.session.completeTurn("B waiting on bg");
       await until(() => daemon.delivery.hasPending(a.id));
       await daemon.tickTimers();
-      expect(daemon.notificationsReceived(a.session)).toBe(0);
+      await until(() => daemon.notificationsReceived(a.session) === 1);
+      expect(a.session.turns).toHaveLength(1);
       a.session.completeTurn("A waiting on bg");
       await until(() => daemon.delivery.hasPending(b.id));
       await daemon.tickTimers();
@@ -1880,7 +1918,8 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       c1.session.completeTurn("C1 finished turn 1");
       await until(() => daemon.delivery.hasPending(parent.id));
       await daemon.tickTimers();
-      expect(daemon.notificationsReceived(parent.session)).toBe(0);
+      await until(() => daemon.notificationsReceived(parent.session) === 1);
+      expect(parent.session.turns).toHaveLength(1);
       parent.session.completeTurn("Parent finished turn 1");
       await until(() => daemon.delivery.hasPending(c1.id));
       await daemon.tickTimers();

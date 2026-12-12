@@ -595,6 +595,7 @@ describe("Suite A: Core Fixes", () => {
             return items.length > 0 ? items : null;
           },
         });
+        const text = expect.stringContaining(`${childId} (Follow-up child) ${outcome}.`);
         expect(notifications).toEqual([
           {
             type: "tool_call",
@@ -605,9 +606,22 @@ describe("Suite A: Core Fixes", () => {
             detail: {
               type: "plain_text",
               label: "Follow-up child",
-              text: expect.stringContaining(`${childId} (Follow-up child) ${outcome}.`),
+              text,
               icon: "bot",
             },
+            ...(outcome === "finished"
+              ? {
+                  agentMessage: {
+                    event: outcome,
+                    sender: {
+                      id: childId,
+                      serverId: daemonHandle.daemon.getServerId(),
+                      title: "Follow-up child",
+                    },
+                    text,
+                  },
+                }
+              : {}),
           },
         ]);
         expect(daemonHandle.daemon.agentManager.getAgent(childId)?.lifecycle).toBe(status);
