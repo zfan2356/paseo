@@ -19,6 +19,8 @@ export async function mockMacMaterialBridge(page: Page) {
               };
             case "desktop_daemon_status":
               return { status: "stopped", desktopManaged: false, ownedByDesktop: false };
+            case "desktop_daemon_logs":
+              return { logPath: "", contents: "" };
             case "get_cli_install_status":
               return { installed: false };
             case "desktop_get_system_idle_time":
