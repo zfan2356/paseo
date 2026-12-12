@@ -172,6 +172,10 @@ labeled side chat and never detaches one because a tab is open. Parent restore
 restores those side chats with it. Identity follows `paseo.sideChat.parentAgentId`
 even if a resume dropped `internal`; persistence writes the flag back. Opening a
 side chat whose parent is still live also clears a leftover independent archive.
+Workspace archive and project removal warnings include Side Chats known to the
+client when their parent belongs to the same host and workspace. A running side
+turn can trigger a warning even while its parent is idle. The counts never add
+Side Chats to the workspace directory.
 
 Side-chat `agent_stream` events use the same viewed-timeline owned subscription
 as Main Chat. Broadcasting them from the Side Chat subscriber leaves 0.8.0

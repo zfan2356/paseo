@@ -1170,7 +1170,10 @@ describe("math selection copy", () => {
     host = undefined;
   });
 
-  async function renderMathMarkdown(markdown: string): Promise<HTMLElement> {
+  async function renderMathMarkdown(
+    markdown: string,
+    waitSelector = ".katex",
+  ): Promise<HTMLElement> {
     host = document.createElement("div");
     host.setAttribute("data-testid", "assistant-message");
     document.body.append(host);
@@ -1197,11 +1200,11 @@ describe("math selection copy", () => {
       ),
     );
     const rendered = host;
-    await vi.waitFor(() => expect(rendered.querySelector(".katex")).not.toBeNull());
+    await vi.waitFor(() => expect(rendered.querySelector(waitSelector)).not.toBeNull());
     return rendered;
   }
 
-  it("copies inline math as $tex$ and display math as $$\\ntex\\n$$ without leaking MathML", async () => {
+  it("preserves TeX in plain text and renders subscripts and fractions in rich HTML", async () => {
     const rendered = await renderMathMarkdown(
       "Before $a_i < b_j$ after.\n\n$$\n\\frac{1}{2}\n$$\n\nEnd.",
     );
@@ -1209,7 +1212,14 @@ describe("math selection copy", () => {
     const content = createAssistantSelectionClipboardContent(selectNodeContents(rendered));
     expect(content?.plainText).toBe("Before $a_i < b_j$ after.\n\n$$\n\\frac{1}{2}\n$$\n\nEnd.");
     expect(content?.html).not.toContain("<em>");
-    expect(content?.html).toContain("$a_i &lt; b_j$");
+    const rich = new DOMParser().parseFromString(content!.html, "text/html");
+    expect(rich.querySelectorAll("math msub")).toHaveLength(2);
+    expect(rich.querySelectorAll('math[display="block"] mfrac')).toHaveLength(1);
+    const annotations = rich.querySelectorAll('math annotation[encoding="application/x-tex"]');
+    expect(Array.from(annotations, (node) => node.textContent?.trim())).toEqual([
+      "a_i < b_j",
+      "\\frac{1}{2}",
+    ]);
   });
 
   it("copies a standalone selected math formula as its LaTeX source", async () => {
@@ -1236,5 +1246,20 @@ describe("math selection copy", () => {
     const crossing = copyBetween([textNode(mathmlAnnotation), 0], [secondLeaf, 1]);
     expect(crossing?.plainText).toBe("a+b");
     expect(crossing?.plainText).not.toContain("a + b + c");
+  });
+
+  it("preserves Markdown link titles in selection copy while omitting native anchor title", async () => {
+    const rendered = await renderMathMarkdown(
+      'See [docs](https://docs.example.com "Reference") here.',
+      "a",
+    );
+    const anchor = fixtureElement<HTMLAnchorElement>(rendered, "a");
+    expect(anchor.hasAttribute("title")).toBe(false);
+
+    const content = createAssistantSelectionClipboardContent(selectNodeContents(rendered));
+    expect(content?.plainText).toBe('See [docs](https://docs.example.com "Reference") here.');
+    expect(content?.html).toContain(
+      '<a href="https://docs.example.com" title="Reference">docs</a>',
+    );
   });
 });

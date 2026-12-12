@@ -538,7 +538,7 @@ function SidebarGroupingControls() {
     [t],
   );
   return (
-    <View style={styles.groupingControls}>
+    <View style={styles.groupingControls} testID="sidebar-grouping-controls">
       <SegmentedControl options={options} value={grouping} onValueChange={setGrouping} size="sm" />
     </View>
   );
