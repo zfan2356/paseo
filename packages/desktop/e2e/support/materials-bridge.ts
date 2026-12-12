@@ -10,13 +10,25 @@ export async function mockMacMaterialBridge(page: Page) {
         windowChromeMode: "native-mac",
         events: { on: () => () => {} },
         getPendingOpenProject: async () => null,
-        invoke: async (command: string) =>
-          command === "get_desktop_settings"
-            ? {
+        invoke: async (command: string) => {
+          switch (command) {
+            case "get_desktop_settings":
+              return {
                 releaseChannel: "stable",
                 daemon: { manageBuiltInDaemon: false, keepRunningAfterQuit: true },
-              }
-            : null,
+              };
+            case "desktop_daemon_status":
+              return { status: "stopped", desktopManaged: false, ownedByDesktop: false };
+            case "get_cli_install_status":
+              return { installed: false };
+            case "desktop_get_system_idle_time":
+              return 0;
+            case "check_app_update":
+              return { hasUpdate: false, readyToInstall: false };
+            default:
+              return null;
+          }
+        },
         window: {
           getCurrentWindow: () => ({
             isFullscreen: async () => false,

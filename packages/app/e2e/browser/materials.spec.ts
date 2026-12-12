@@ -15,6 +15,31 @@ import { openMaterialWorkspace } from "../support/materials/workspace";
 
 test.use({ e2eIncludeCodexTheme: true });
 
+async function expectCompactHeaderGlyphs(page: Page) {
+  const menu = page.getByRole("button", { name: "Open menu", exact: true });
+  const switcher = page.getByTestId("workspace-tab-switcher-trigger");
+  await expect(menu).toBeVisible();
+  await expect(switcher).toBeVisible();
+  const lines = await menu.locator("div:empty").evaluateAll(
+    (nodes) =>
+      nodes.filter((node) => {
+        const box = node.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.height > 0 &&
+          getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)"
+        );
+      }).length,
+  );
+  const outline = await switcher.locator("div").evaluateAll((nodes) =>
+    nodes.some((node) => {
+      const style = getComputedStyle(node);
+      return parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== "rgba(0, 0, 0, 0)";
+    }),
+  );
+  expect({ lines, outline }).toEqual({ lines: 3, outline: true });
+}
+
 for (const scenario of [
   {
     theme: "codex",
@@ -55,6 +80,7 @@ for (const scenario of [
         await expect(
           page.getByText("The conversation remains readable.", { exact: true }),
         ).toHaveCSS("color", scenario.foreground);
+        if (width === 390) await expectCompactHeaderGlyphs(page);
         await page.screenshot({ path: testInfo.outputPath(`saved-theme-${width}.png`) });
       }
     } finally {

@@ -175,8 +175,11 @@ function MaterialStyles({
         ${root} [data-material="chrome"] {
           position: absolute; top: 0; left: 0; right: 0; z-index: 10;
         }
-        ${root} [data-material="chrome"] div { border-color: transparent !important; }
-        ${root} [data-material="chrome"] div:not([role="button"]) { background-color: transparent !important; }
+        /* The compact menu lines and tab counter are drawn with fills and borders inside buttons. */
+        ${root} [data-material="chrome"] div:not([role="button"], [role="button"] *) {
+          border-color: transparent !important;
+          background-color: transparent !important;
+        }
         ${root} [data-material="chrome"] [data-material="header"] { background: transparent !important; backdrop-filter: none; }
         ${root} [data-material="chat-find"] { transform: translateY(var(--paseo-chrome-clearance, 0px)); }
         ${root} [data-material="dock-composer"] { position: absolute; bottom: 0; }

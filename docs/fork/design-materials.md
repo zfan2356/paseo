@@ -39,6 +39,8 @@ The workspace chrome (`chrome`, `header`) is glass without border or shadow. On 
 
 The floating composer publishes its height when its rows change and when it resizes. This keeps the transcript inset in sync with a queue row leaving the composer on the frame its message arrives in chat. The composer queue browser test records that transition frame by frame.
 
+Keep button contents outside the header transparency rules. In the compact layout the menu icon uses three filled lines and the tab switcher uses a border around its count. A transparent fill or border can leave a working button with no visible glyph.
+
 On Electron macOS the window is transparent with `sidebar` vibrancy, and the sidebar uses `--paseo-sidebar-material` (74% `surface`). Other platforms keep the opaque `content` background.
 
 Vibrancy samples the native appearance, so the desktop sets `nativeTheme.themeSource` from the user's theme choice. After `AppearanceProvider` applies a theme, `syncDesktopThemePreference()` (`fork/materials/desktop-theme.ts`) sends `themePreference` on the `updateChrome` IPC: `system` for Auto, otherwise the chosen theme's scheme, plugin themes included. The desktop applies it on macOS only. Send the preference, never a scheme inferred from colors: Auto has to stay on `system`, because a pinned `themeSource` also pins the renderer's `prefers-color-scheme`, and Auto would then never follow the system again.
