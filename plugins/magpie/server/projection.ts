@@ -31,6 +31,7 @@ const groupList = z.object({
   groups: z.array(
     z.object({
       id: z.string(),
+      ref: z.string().optional(),
       name: text,
       members: z.array(z.string()),
       routing: text,
@@ -103,6 +104,7 @@ export function projectSnapshot(providers: unknown, groups: unknown, quotas: unk
     })),
     groups: gs.map((g) => ({
       id: g.id,
+      ref: g.ref,
       name: g.name || g.id,
       routing: g.routing || "smart",
       affinity: g.affinity || "auto",

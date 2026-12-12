@@ -37,6 +37,7 @@ import {
   mapClaudeCompletedToolCall,
   mapClaudeFailedToolCall,
   mapClaudeRunningToolCall,
+  readClaudeMcpTool,
 } from "./tool-call-mapper.js";
 import {
   mapTaskNotificationSystemRecordToToolCall,
@@ -413,6 +414,7 @@ const CLAUDE_CAPABILITIES: AgentCapabilityFlags = {
   supportsSessionListing: true,
   supportsDynamicModes: true,
   supportsMcpServers: true,
+  supportsAppendSystemPrompt: true,
   supportsReasoningStream: true,
   supportsToolInvocations: true,
   supportsRewindConversation: true,
@@ -1678,8 +1680,13 @@ function isSyntheticUserEntry(entry: unknown): boolean {
   if (!candidate) {
     return false;
   }
+  // Claude Code writes a `/model` command row with `noCommandRan` when the SDK switches the
+  // model (`query.setModel`). No one sent that command, so it is not a prompt.
   return (
-    candidate.isSynthetic === true || candidate.isMeta === true || Boolean(candidate.toolUseResult)
+    candidate.isSynthetic === true ||
+    candidate.isMeta === true ||
+    candidate.noCommandRan === true ||
+    Boolean(candidate.toolUseResult)
   );
 }
 
@@ -2674,6 +2681,7 @@ class ClaudeAgentSession implements AgentSession {
     }
   >();
   private readonly sidechainTracker = new ClaudeSidechainTracker({
+    getMcpServerNames: () => this.mcpServerNames(),
     getToolInput: (toolUseId) =>
       this.toolUseCache.get(toolUseId)?.input ??
       this.settledSubagentToolCalls.get(toolUseId)?.input ??
@@ -3336,6 +3344,7 @@ class ClaudeAgentSession implements AgentSession {
             request.id,
           input: request.input ?? null,
           output: null,
+          mcpServerNames: this.mcpServerNames(),
           error: { message: response.message ?? "Permission denied" },
         }),
       );
@@ -4548,6 +4557,19 @@ class ClaudeAgentSession implements AgentSession {
     return errors.some((e: string) => /\baborted\b/i.test(e));
   }
 
+  /**
+   * Claude reports a turn stopped before its prompt check as an
+   * `error_during_execution` result: "prompt_check: the turn was stopped
+   * before its prompt was checked". The turn never ran, so the message can
+   * only describe a stop, never a genuine failure.
+   */
+  private isPromptCheckStoppedError(message: SDKMessage): boolean {
+    const errors = "errors" in message && Array.isArray(message.errors) ? message.errors : [];
+    return errors.some((e: string) =>
+      /the turn was stopped before its prompt was checked/i.test(e),
+    );
+  }
+
   private buildTurnFailedEvent(
     errorMessage: string,
   ): Extract<AgentStreamEvent, { type: "turn_failed" }> {
@@ -5732,6 +5754,30 @@ class ClaudeAgentSession implements AgentSession {
     }
   }
 
+  /**
+   * A stop that lands after Claude dequeued the prompt but before it announced
+   * the turn leaves a late init to open an autonomous turn for the stopped
+   * prompt, after the foreground turn was already canceled. The prompt-check
+   * result belongs to that canceled turn, so settle it as canceled instead of
+   * failed. Returns true when the result was consumed.
+   */
+  private trySettlePromptCheckStopAsCanceled(
+    message: Extract<SDKMessage, { type: "result" }>,
+    events: AgentStreamEvent[],
+  ): boolean {
+    if (
+      message.subtype !== "error_during_execution" ||
+      !this.isPromptCheckStoppedError(message) ||
+      this.activeForegroundTurnId ||
+      !this.autonomousTurn
+    ) {
+      return false;
+    }
+    events.push(...this.sidechainTracker.finishAll("canceled"));
+    events.push({ type: "turn_canceled", provider: "claude", reason: "Interrupted" });
+    return true;
+  }
+
   private appendResultEvents(
     message: Extract<SDKMessage, { type: "result" }>,
     events: AgentStreamEvent[],
@@ -5806,6 +5852,11 @@ class ClaudeAgentSession implements AgentSession {
         ? message.errors.join("\n")
         : "Claude run failed";
     if (usage) events.push({ type: "usage_updated", provider: "claude", usage });
+    // Any other error, and the same error on a live foreground turn, still
+    // fail the turn as before.
+    if (this.trySettlePromptCheckStopAsCanceled(message, events)) {
+      return;
+    }
     events.push(...this.sidechainTracker.finishAll("failed"));
     events.push(this.buildTurnFailedEvent(errorMessage));
   }
@@ -5968,6 +6019,10 @@ class ClaudeAgentSession implements AgentSession {
     return null;
   }
 
+  private mcpServerNames(): string[] {
+    return Object.keys(this.config.mcpServers ?? {});
+  }
+
   private convertUsage(message: SDKResultMessage): AgentUsage | undefined {
     return this.contextUsage.buildResultUsage(message, this.lastRuntimeModel ?? this.config.model);
   }
@@ -6002,10 +6057,15 @@ class ClaudeAgentSession implements AgentSession {
           })?.detail
         : undefined;
 
+    const mcp = readClaudeMcpTool(
+      toolName,
+      options.mcpServer ? [options.mcpServer.name] : this.mcpServerNames(),
+    );
     const request: AgentPermissionRequest = {
       id: requestId,
       provider: "claude",
       name: toolName,
+      ...(mcp ? { mcp } : {}),
       kind,
       description: readNonEmptyString(stripAnsi(options.decisionReason ?? ""))?.trim(),
       ...buildClaudeQuestionPermissionSummary(toolName, input),
@@ -6083,6 +6143,7 @@ class ClaudeAgentSession implements AgentSession {
       if (entry.started) {
         this.pushToolCall(
           mapClaudeCanceledToolCall({
+            mcpServerNames: this.mcpServerNames(),
             name: entry.name,
             callId: id,
             input: entry.input ?? null,
@@ -6624,6 +6685,7 @@ class ClaudeAgentSession implements AgentSession {
         callId: entry.id,
         input: entry.input ?? this.normalizeToolInput(block.input) ?? null,
         output: null,
+        mcpServerNames: this.mcpServerNames(),
       }),
       items,
     );
@@ -6656,6 +6718,7 @@ class ClaudeAgentSession implements AgentSession {
           callId,
           input: entry?.input ?? null,
           output: output ?? null,
+          mcpServerNames: this.mcpServerNames(),
           error: { ...normalizedBlock, content: text },
         })
       : mapClaudeCompletedToolCall({
@@ -6664,13 +6727,16 @@ class ClaudeAgentSession implements AgentSession {
           input: entry?.input ?? null,
           output: output ?? null,
           toolUseResult,
+          mcpServerNames: this.mcpServerNames(),
         });
     this.pushToolCall(settledToolCall, items);
     this.rememberSettledSubagentToolCall(settledToolCall, entry);
 
-    for (const image of images) {
+    for (const [imageIndex, image] of images.entries()) {
       const imageItem = await renderProviderImageOutputAsAssistantMarkdown(image, {
         materialize: materializeProviderImage,
+        toolCallId: callId,
+        imageIndex,
       });
       if (imageItem) {
         items.push(imageItem);
@@ -6988,6 +7054,7 @@ class ClaudeAgentSession implements AgentSession {
         callId: toolId,
         input: normalized,
         output: null,
+        mcpServerNames: this.mcpServerNames(),
       }),
     );
   }
@@ -7774,8 +7841,17 @@ async function collectRecentClaudeSessions(
   return candidates.sort((a, b) => b.mtime.getTime() - a.mtime.getTime()).slice(0, limit);
 }
 
+const CLAUDE_SESSION_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveClaudeSessionIdFromFilePath(filePath: string): string | null {
+  const stem = path.basename(filePath, ".jsonl");
+  return CLAUDE_SESSION_UUID_PATTERN.test(stem) ? stem : null;
+}
+
 interface ClaudeSessionDescriptorAccumulator {
   sessionId: string | null;
+  hasFileSessionId: boolean;
   cwd: string | null;
   customTitle: string | null;
   aiTitle: string | null;
@@ -7794,7 +7870,7 @@ function shouldParseClaudeSessionDescriptorLine(
 ): boolean {
   return (
     CLAUDE_IMPORT_DESCRIPTOR_RECORD_PATTERN.test(line) ||
-    (!acc.sessionId && CLAUDE_SESSION_ID_KEY_PATTERN.test(line)) ||
+    (!acc.hasFileSessionId && CLAUDE_SESSION_ID_KEY_PATTERN.test(line)) ||
     (!acc.cwd && CLAUDE_CWD_KEY_PATTERN.test(line))
   );
 }
@@ -7813,7 +7889,10 @@ function applyClaudeSessionEntryToAccumulator(
   if (entry.type === "user" && isSyntheticUserEntry(entry)) {
     return;
   }
-  if (!acc.sessionId && typeof entry.sessionId === "string") {
+  // Claude Code identifies transcripts by `<sessionId>.jsonl`. Forked transcripts start with
+  // copied parent lines carrying the parent's `sessionId`, so a UUID filename stem is
+  // authoritative; non-UUID filenames fall back to the latest non-empty entry `sessionId`.
+  if (!acc.hasFileSessionId && typeof entry.sessionId === "string" && entry.sessionId.trim()) {
     acc.sessionId = entry.sessionId;
   }
   if (!acc.cwd && typeof entry.cwd === "string") {
@@ -7844,8 +7923,10 @@ async function parseClaudeSessionDescriptor(
   mtime: Date,
   signal: AbortSignal,
 ): Promise<ImportableProviderSession | null> {
+  const fileSessionId = resolveClaudeSessionIdFromFilePath(filePath);
   const acc: ClaudeSessionDescriptorAccumulator = {
-    sessionId: null,
+    sessionId: fileSessionId,
+    hasFileSessionId: fileSessionId !== null,
     cwd: null,
     customTitle: null,
     aiTitle: null,

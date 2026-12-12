@@ -13,6 +13,7 @@ import {
   defaultContentFontSize,
   loadAppSettingsFromStorage,
   loadSettingsFromStorage,
+  normalizeAppSettings,
   parseClampedFontSize,
   parseTerminalScrollbackLines,
   resolveContentMaxWidth,
@@ -28,6 +29,26 @@ import {
 import { DEFAULT_CONTENT_MAX_WIDTH, THEME_OPTIONS } from "@/styles/theme";
 
 const LEGACY_SETTINGS_KEY = "@paseo:settings";
+
+const MOCHA_SNAPSHOT = {
+  id: "catppuccin/theme/mocha",
+  serverId: "host-a",
+  contribution: {
+    id: "mocha",
+    name: "Catppuccin Mocha",
+    appearance: "dark" as const,
+    colors: {
+      background: "#1e1e2e",
+      foreground: "#cdd6f4",
+      raised: "#313244",
+      control: "#45475a",
+      border: "#45475a",
+      accent: "#cba6f7",
+      mutedForeground: "#a6adc8",
+      ring: "#6c7086",
+    },
+  },
+};
 
 function makeDeps(
   overrides: {
@@ -100,6 +121,9 @@ describe("loadAppSettingsFromStorage", () => {
     expect(result.theme).toBe("dark");
     expect(result.sendBehavior).toBe(DEFAULT_CLIENT_SETTINGS.sendBehavior);
     expect(result.sidebarRowItems.host).toBe(false);
+    // Settings saved before the item existed show the count.
+    expect(result.sidebarRowItems.waitingCount).toBe(true);
+    expect(result.sidebarRowItems.heartbeats).toBe(true);
     expect(JSON.parse(deps.storage.entries.get(APP_SETTINGS_KEY) ?? "null")).toEqual(stored);
   });
   it("migrates a stored interrupt to steer and persists it", async () => {
@@ -786,19 +810,91 @@ describe("saveAppSettings", () => {
     });
   });
 
-  it("persists a selected plugin theme", async () => {
+  it("persists a selected plugin theme with its palette", async () => {
     const deps = makeDeps();
     const queryClient = new QueryClient();
 
     await saveAppSettings({
       queryClient,
-      updates: { theme: "plugin", pluginThemeId: "catppuccin/theme/mocha" },
+      updates: {
+        theme: "plugin",
+        pluginThemeId: MOCHA_SNAPSHOT.id,
+        pluginThemeSnapshot: MOCHA_SNAPSHOT,
+      },
       deps,
     });
 
     const loaded = await loadAppSettingsFromStorage(deps);
     expect(loaded.theme).toBe("plugin");
-    expect(loaded.pluginThemeId).toBe("catppuccin/theme/mocha");
+    expect(loaded.pluginThemeId).toBe(MOCHA_SNAPSHOT.id);
+    expect(loaded.pluginThemeSnapshot).toEqual(MOCHA_SNAPSHOT);
+  });
+
+  // A translated theme name is resolved without the length limit of a plain name, so the snapshot
+  // must keep the resolved text as it was, or a start falls back to the default colors.
+  it("keeps a plugin palette whose resolved name is long and padded", async () => {
+    const deps = makeDeps();
+    const queryClient = new QueryClient();
+    const snapshot = {
+      ...MOCHA_SNAPSHOT,
+      contribution: { ...MOCHA_SNAPSHOT.contribution, name: ` ${"Catppuccin Mocha ".repeat(5)}` },
+    };
+
+    await saveAppSettings({
+      queryClient,
+      updates: { theme: "plugin", pluginThemeId: snapshot.id, pluginThemeSnapshot: snapshot },
+      deps,
+    });
+
+    const loaded = await loadAppSettingsFromStorage(deps);
+    expect(loaded.pluginThemeSnapshot).toEqual(snapshot);
+  });
+
+  it("clears pluginThemeSnapshot when switching to a built-in theme", async () => {
+    const deps = makeDeps();
+    const queryClient = new QueryClient();
+
+    await saveAppSettings({
+      queryClient,
+      updates: {
+        theme: "plugin",
+        pluginThemeId: MOCHA_SNAPSHOT.id,
+        pluginThemeSnapshot: MOCHA_SNAPSHOT,
+      },
+      deps,
+    });
+    await saveAppSettings({
+      queryClient,
+      updates: { theme: "dark" },
+      deps,
+    });
+
+    const loaded = await loadAppSettingsFromStorage(deps);
+    expect(loaded.theme).toBe("dark");
+    expect(loaded.pluginThemeSnapshot).toBeNull();
+  });
+
+  it("drops a stored plugin palette that no longer parses and keeps the selection", async () => {
+    const deps = makeDeps({
+      storage: createInMemoryKeyValueStorage({
+        [APP_SETTINGS_KEY]: JSON.stringify({
+          theme: "plugin",
+          pluginThemeId: MOCHA_SNAPSHOT.id,
+          pluginThemeSnapshot: {
+            ...MOCHA_SNAPSHOT,
+            contribution: {
+              ...MOCHA_SNAPSHOT.contribution,
+              colors: { ...MOCHA_SNAPSHOT.contribution.colors, background: "mauve" },
+            },
+          },
+        }),
+      }),
+    });
+
+    const loaded = await loadAppSettingsFromStorage(deps);
+    expect(loaded.theme).toBe("plugin");
+    expect(loaded.pluginThemeId).toBe(MOCHA_SNAPSHOT.id);
+    expect(loaded.pluginThemeSnapshot).toBeNull();
   });
 
   // The row items are written as one object through one strict schema, so an item the schema
@@ -1226,8 +1322,12 @@ it("migrates the old full process mode once and preserves a later explicit Full 
   expect((await loadAppSettingsFromStorage(deps)).chatDisplay).toBe("collapseProcess");
   const queryClient = new QueryClient();
   await saveAppSettings({ queryClient, updates: { chatDisplay: "full" }, deps });
+  const cached = queryClient.getQueryData(APP_SETTINGS_QUERY_KEY);
+  expect(normalizeAppSettings(cached).chatDisplay).toBe("full");
   await saveAppSettings({ queryClient, updates: { autoExpandReasoning: true }, deps });
-  expect((await loadAppSettingsFromStorage(deps)).chatDisplay).toBe("full");
+  const reloaded = await loadAppSettingsFromStorage(deps);
+  expect(reloaded.chatDisplay).toBe("full");
+  expect(normalizeAppSettings(reloaded).chatDisplay).toBe("full");
 });
 
 describe("notification preferences storage", () => {

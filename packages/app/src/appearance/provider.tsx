@@ -16,11 +16,16 @@ import {
   useAppSettings,
   type AppSettings,
 } from "@/hooks/use-settings";
+import { usePluginCatalogStatus } from "@/plugins/registry";
 import {
+  pluginThemeOption,
   rememberPluginThemeHost,
+  resolveContributedTheme,
+  snapshotPluginTheme,
   usePluginThemeCatalog,
   type PluginThemeOption,
 } from "@/plugins/themes";
+import { useHostRegistryLoaded, useHosts } from "@/runtime/host-runtime";
 import { PLUGIN_THEME_NAMES, PLUGIN_THEME_PREFERENCE, THEME_TO_UNISTYLES } from "@/styles/theme";
 import { applyAppearance } from "./apply";
 import { AppearanceSystemBars } from "./system-bars";
@@ -61,11 +66,56 @@ function applyTheme({ preference, contributedTheme }: ApplyThemeInput): void {
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const { settings, updateSettings, isLoading } = useAppSettings();
   const [hasAppliedAppearance, setHasAppliedAppearance] = useState(false);
-  const options = usePluginThemeCatalog();
   const { requestedId, fallbackPreference } = resolveThemeSelection(settings);
+  const usesPluginTheme = requestedId !== null;
+  const storedSnapshot = usesPluginTheme ? settings.pluginThemeSnapshot : null;
+  const options = usePluginThemeCatalog(storedSnapshot);
+  const storedCatalogStatus = usePluginCatalogStatus(storedSnapshot?.serverId ?? null);
+  const hostRegistryLoaded = useHostRegistryLoaded();
+  const hosts = useHosts();
+  const storedHostRemoved =
+    hostRegistryLoaded &&
+    storedSnapshot !== null &&
+    !hosts.some((host) => host.serverId === storedSnapshot.serverId);
+  const { selected: live, snapshot } = useMemo(
+    () =>
+      usesPluginTheme
+        ? resolveContributedTheme({
+            pluginThemeId: requestedId,
+            options,
+            stored: settings.pluginThemeSnapshot,
+            storedHostReady: storedCatalogStatus === "ready",
+            storedHostRemoved,
+          })
+        : { selected: null, snapshot: null },
+    [
+      options,
+      requestedId,
+      settings.pluginThemeSnapshot,
+      storedCatalogStatus,
+      storedHostRemoved,
+      usesPluginTheme,
+    ],
+  );
+  // Until a host contributes the theme, the stored snapshot paints the app and names the picker.
   const selected = useMemo(() => {
-    return options.find((option) => option.id === requestedId) ?? null;
-  }, [options, requestedId]);
+    if (live) return live;
+    return usesPluginTheme && snapshot ? pluginThemeOption(snapshot) : null;
+  }, [live, snapshot, usesPluginTheme]);
+
+  useEffect(() => {
+    if (snapshot) rememberPluginThemeHost(snapshot);
+  }, [snapshot]);
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      settings.theme !== PLUGIN_THEME_PREFERENCE ||
+      snapshot === settings.pluginThemeSnapshot
+    )
+      return;
+    void updateSettings({ pluginThemeSnapshot: snapshot });
+  }, [isLoading, snapshot, settings.theme, settings.pluginThemeSnapshot, updateSettings]);
 
   const contentMaxWidth = resolveContentMaxWidth(settings);
   useEffect(() => {
@@ -104,6 +154,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       void updateSettings({
         theme: PLUGIN_THEME_PREFERENCE,
         pluginThemeId: option.id,
+        pluginThemeSnapshot: snapshotPluginTheme(option),
       });
     },
     [updateSettings],

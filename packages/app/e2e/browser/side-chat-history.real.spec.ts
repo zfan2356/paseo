@@ -1,5 +1,6 @@
 import { expect, test } from "../support/fixtures";
 import { openAgentRoute } from "../support/helpers/mock-agent";
+import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import { seedWorkspace } from "../support/helpers/seed-client";
 
 test.use({ e2eForkProviders: ["codex"] });
@@ -117,6 +118,93 @@ test("side chat history survives close, refresh and continuation without implici
     await expect(rows).toHaveCount(2);
     await expect(page.getByTestId(originalRowId!)).toBeVisible();
   } finally {
+    await workspace.cleanup();
+  }
+});
+
+test("side chat retains its focused draft and IME composition while reconnecting", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const gate = await installDaemonWebSocketGate(page);
+  const subscriptionErrors: string[] = [];
+  page.on("console", (entry) => {
+    if (entry.type() === "error" && entry.text().includes("Subscription failed")) {
+      subscriptionErrors.push(entry.text());
+    }
+  });
+  const workspace = await seedWorkspace({ repoPrefix: "side-chat-draft-" });
+  try {
+    const parent = await workspace.client.createAgent({
+      provider: "codex",
+      cwd: workspace.repoPath,
+      workspaceId: workspace.workspaceId,
+      title: "Side chat draft parent",
+      model: "auto/gpt-6.1-sol",
+      modeId: "full-access",
+      initialPrompt: "Reply with exactly READY. Do not use tools.",
+    });
+    expect((await workspace.client.waitForFinish(parent.id, 90_000)).status).toBe("idle");
+    await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: parent.id });
+    const mainComposer = page.getByRole("textbox", { name: "Message agent..." });
+    await mainComposer.fill("Unsent main draft");
+    await page.getByTestId("workspace-toggle-side-chat").click();
+    await page.getByTestId("side-chat-new").click();
+    const panel = page.getByTestId("side-chat-panel");
+    const composer = panel.getByRole("textbox", { name: "Message agent..." });
+    await expect(composer).toBeEditable({ timeout: 30_000 });
+    await composer.fill("Unsent side draft: ");
+    await composer.evaluate((element) => element.setAttribute("data-draft-editor", "original"));
+    const cdp = await page.context().newCDPSession(page);
+    const candidate = "还没发送";
+    await cdp.send("Input.imeSetComposition", {
+      text: candidate,
+      selectionStart: candidate.length,
+      selectionEnd: candidate.length,
+    });
+    await expect(composer).toHaveValue(`Unsent side draft: ${candidate}`);
+
+    const reconnecting = panel.getByTestId("side-chat-reconnecting");
+    await gate.drop();
+    await gate.waitForBlockedConnection();
+    gate.holdNextClientRequest("agent.side_question.ask.request");
+    gate.restore();
+    await gate.waitForHeldClientRequest();
+    await expect(reconnecting).toBeVisible();
+    await expect(composer).toBeVisible();
+    await expect(composer).toHaveAttribute("data-draft-editor", "original");
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue(`Unsent side draft: ${candidate}`);
+    gate.releaseHeldClientRequest();
+    await expect(reconnecting).toHaveCount(0);
+    await expect(panel.getByTestId("side-chat-reconnect-error")).toHaveCount(0);
+    await expect(composer).toHaveAttribute("data-draft-editor", "original");
+    await cdp.send("Input.insertText", { text: candidate });
+    await expect(composer).toHaveValue(`Unsent side draft: ${candidate}`);
+    await composer.press("End");
+    await composer.pressSequentially(" continues");
+    const draft = `Unsent side draft: ${candidate} continues`;
+    await expect(composer).toHaveValue(draft);
+    await expect(page.getByRole("textbox", { name: "Message agent..." }).first()).toHaveValue(
+      "Unsent main draft",
+    );
+    const history = await workspace.client.listAgentSideChats(parent.id);
+    expect(history.sideChats).toHaveLength(1);
+    const sideAgentId = history.sideChats![0]!.sideAgentId;
+    await expect
+      .poll(() => gate.getClientRequests("agent.queue.sync.request"))
+      .toContainEqual(expect.objectContaining({ args: { agentId: sideAgentId } }));
+    await page.getByTestId("side-chat-back").click();
+    await page.getByTestId(`side-chat-history-${sideAgentId}`).click();
+    await expect(composer).toHaveValue(draft);
+    await page.reload();
+    await page.getByTestId(`side-chat-history-${sideAgentId}`).click();
+    await expect(composer).toHaveValue(draft);
+    expect(subscriptionErrors).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath("side-chat-draft-restored.png") });
+  } finally {
+    gate.restore();
     await workspace.cleanup();
   }
 });

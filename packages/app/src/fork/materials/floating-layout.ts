@@ -6,4 +6,6 @@ export function workspaceChromeSlot(_activeTab: { kind: string } | null | undefi
   return MATERIAL_SLOTS.chromeStatic;
 }
 export function publishChromeClearance(_event: LayoutChangeEvent): void {}
-export function publishComposerClearance(_event: LayoutChangeEvent): void {}
+export function useComposerClearanceRef(_centered: boolean): undefined {
+  return undefined;
+}

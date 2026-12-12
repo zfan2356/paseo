@@ -7,6 +7,7 @@ import type {
   ProviderSwitchContextSummary,
   ToolCallDetail,
   UploadedImage,
+  McpToolIdentity,
 } from "@getpaseo/protocol/agent-types";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
 import type { AgentAttachment, AgentStreamEventPayload } from "@getpaseo/protocol/messages";
@@ -902,6 +903,7 @@ export interface AgentToolCallData {
   provider: AgentProvider;
   callId: string;
   name: string;
+  mcp?: McpToolIdentity;
   status: AgentToolCallStatus;
   error: unknown;
   detail: ToolCallDetail;
@@ -1005,6 +1007,7 @@ export interface TurnSummaryItem {
    */
   hostId: string;
   expanded: boolean;
+  isLive?: boolean;
   tools: OverviewSummary;
   process?: { active: boolean; hasError: boolean; stepCount: number };
 }
@@ -1401,6 +1404,23 @@ export function mergeAgentToolCallItem(
   };
 }
 
+function isUnchangedAgentToolCall(existing: AgentToolCallItem, merged: AgentToolCallItem): boolean {
+  const before = existing.payload.data;
+  const after = merged.payload.data;
+  return (
+    after.provider === before.provider &&
+    after.callId === before.callId &&
+    after.name === before.name &&
+    after.mcp?.server === before.mcp?.server &&
+    after.mcp?.tool === before.mcp?.tool &&
+    after.status === before.status &&
+    after.error === before.error &&
+    after.detail === before.detail &&
+    after.metadata === before.metadata &&
+    merged.timelineCursor === existing.timelineCursor
+  );
+}
+
 interface AppendAgentToolCallInput {
   state: StreamItem[];
   data: AgentToolCallData;
@@ -1421,16 +1441,7 @@ function appendAgentToolCall(input: AppendAgentToolCallInput): StreamItem[] {
     }
     const merged = mergeAgentToolCallItem(existing, data, timestamp, timelineCursor);
 
-    if (
-      merged.payload.data.provider === existing.payload.data.provider &&
-      merged.payload.data.callId === existing.payload.data.callId &&
-      merged.payload.data.name === existing.payload.data.name &&
-      merged.payload.data.status === existing.payload.data.status &&
-      merged.payload.data.error === existing.payload.data.error &&
-      merged.payload.data.detail === existing.payload.data.detail &&
-      merged.payload.data.metadata === existing.payload.data.metadata &&
-      merged.timelineCursor === existing.timelineCursor
-    ) {
+    if (isUnchangedAgentToolCall(existing, merged)) {
       return state;
     }
 
@@ -1667,6 +1678,7 @@ function reduceTimelineToolCall(
       error: item.error,
       detail: item.detail,
       metadata: item.metadata,
+      ...(item.mcp ? { mcp: item.mcp } : {}),
       ...(item.agentMessage ? { agentMessage: item.agentMessage } : {}),
     },
     timestamp,

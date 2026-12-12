@@ -37,6 +37,8 @@ Glass is `surface` at 76% opacity with `blur(20px) saturate(1.3)`. Under `prefer
 
 The workspace chrome (`chrome`, `header`) is glass without border or shadow. On an agent tab it floats over the transcript, and the transcript reserves `--paseo-chrome-clearance` at the top and `--paseo-composer-clearance` at the bottom. Scroll controls and composer pills lift by the composer clearance.
 
+The floating composer publishes its height when its rows change and when it resizes. This keeps the transcript inset in sync with a queue row leaving the composer on the frame its message arrives in chat. The composer queue browser test records that transition frame by frame.
+
 On Electron macOS the window is transparent with `sidebar` vibrancy, and the sidebar uses `--paseo-sidebar-material` (74% `surface`). Other platforms keep the opaque `content` background.
 
 Vibrancy samples the native appearance, so the desktop sets `nativeTheme.themeSource` from the user's theme choice. After `AppearanceProvider` applies a theme, `syncDesktopThemePreference()` (`fork/materials/desktop-theme.ts`) sends `themePreference` on the `updateChrome` IPC: `system` for Auto, otherwise the chosen theme's scheme, plugin themes included. The desktop applies it on macOS only. Send the preference, never a scheme inferred from colors: Auto has to stay on `system`, because a pinned `themeSource` also pins the renderer's `prefers-color-scheme`, and Auto would then never follow the system again.

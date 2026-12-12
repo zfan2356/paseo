@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { Folder } from "lucide-react-native";
+import Folder from "lucide-react-native/icons/folder";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { AgentControlTrigger } from "@/composer/agent-controls/control";

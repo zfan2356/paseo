@@ -109,6 +109,18 @@ function createManagedAgent(overrides: ManagedAgentOverrides = {}): ManagedAgent
   };
 }
 
+it("advertises side chat queues only for durable internal conversations", () => {
+  const sideChat = createManagedAgent({
+    internal: true,
+    labels: { "paseo.sideChat.parentAgentId": "parent" },
+  });
+  expect(toAgentPayload(sideChat).capabilities.sideChatQueue).toBe(true);
+  expect(
+    toAgentPayload(createManagedAgent({ internal: true })).capabilities.sideChatQueue,
+  ).toBeUndefined();
+  expect(toAgentPayload(createManagedAgent()).capabilities.sideChatQueue).toBeUndefined();
+});
+
 it("projects the daemon-owned active turn identity", () => {
   expect(toAgentPayload(createManagedAgent({ lifecycle: "running" })).activeTurn).toEqual({
     turnId: "test-turn-id",

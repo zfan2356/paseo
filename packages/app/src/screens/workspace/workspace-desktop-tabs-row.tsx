@@ -16,21 +16,19 @@ import React, {
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { useFilePanelOpenWithMenu } from "@/file-panels";
 import { useFileTabMenu } from "@/screens/workspace/use-file-tab-menu";
-import {
-  CopyX,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  Copy,
-  Pencil,
-  RotateCw,
-  Columns2,
-  Rows2,
-  Ellipsis,
-  Maximize,
-  Minimize,
-  Plus,
-  X,
-} from "lucide-react-native";
+import CopyX from "lucide-react-native/icons/copy-x";
+import ArrowLeftToLine from "lucide-react-native/icons/arrow-left-to-line";
+import ArrowRightToLine from "lucide-react-native/icons/arrow-right-to-line";
+import Copy from "lucide-react-native/icons/copy";
+import Pencil from "lucide-react-native/icons/pencil";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Columns2 from "lucide-react-native/icons/columns-2";
+import Rows2 from "lucide-react-native/icons/rows-2";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
+import Maximize from "lucide-react-native/icons/maximize";
+import Minimize from "lucide-react-native/icons/minimize";
+import Plus from "lucide-react-native/icons/plus";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Animated from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
@@ -50,14 +48,15 @@ import {
 } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
+import { useShortcutKeys } from "@/keyboard";
+import { useActionHandler, useActionScope } from "@/actions";
 import { WORKSPACE_SECONDARY_HEADER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
 import { CONTROL_HEIGHTS } from "@/components/ui/control-geometry";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { Shortcut } from "@/components/ui/shortcut";
 import { useWorkspaceTabLayout } from "@/screens/workspace/use-workspace-tab-layout";
-import { retainWorkspaceTabMeasuredWidth } from "@/screens/workspace/workspace-tab-layout";
-import { useWorkspaceTabsWheelScroll } from "@/screens/workspace/workspace-tabs-wheel-scroll";
+import { useWorkspaceTabsScroll } from "@/screens/workspace/workspace-tabs-scroll";
+import { useCenterChromeLayout } from "@/shell-layout/provider";
 import {
   WorkspaceTabPresentationResolver,
   WorkspaceTabIcon,
@@ -80,14 +79,11 @@ import {
   resolveWorkspaceTabChipBackdrop,
   type WorkspaceTabRailSurface,
 } from "@/screens/workspace/workspace-tab-chip-backdrop";
-import type { Theme } from "@/styles/theme";
+import { SPACING, type Theme } from "@/styles/theme";
 import { RenderProfile } from "@/utils/render-profiler";
 import { TrailingActionScrim } from "@/components/ui/trailing-action-scrim";
-import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
 import { formatCompactTimeAgoAsProse } from "@/utils/time";
-import { buildWorkspaceKeyboardHandlerId } from "@/keyboard/handler-id";
-import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import { WorkspaceNewTabMenuContent } from "@/screens/workspace/workspace-new-tab-menu";
 import {
   paneContentToolbarIconSize,
@@ -101,7 +97,7 @@ import {
   useHorizontalScrollBoundary,
 } from "@/components/ui/horizontal-scroll-boundary";
 import { useSessionStore } from "@/stores/session-store";
-import { usePostRestoreRevealHold } from "@/screens/workspace/post-restore-reveal-holds";
+import { usePostUnarchiveRevealHold } from "@/screens/workspace/post-unarchive-reveal-holds";
 
 const DROPDOWN_WIDTH = 220;
 const DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH = 36;
@@ -113,6 +109,7 @@ const PANE_SPLIT_ACTIONS_RESERVED_WIDTH =
   PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING * 2 +
   PANE_SPLIT_ACTIONS_OUTER_MARGIN;
 const PANE_MAXIMIZE_ACTION_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + 1;
+const EXIT_FOCUS_MODE_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + SPACING[0.5] * 2 + 1;
 // Chip geometry. `layoutMetrics` measures tabs from these same numbers, so a chip that changes
 // shape without changing them mis-measures and drops the row into the overflow-scroll fallback at
 // the wrong width. Keep them together.
@@ -151,14 +148,6 @@ const ThemedMinimize = withUnistyles(Minimize);
 const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const extraMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundExtraMuted });
-
-function updateMeasuredWidth(
-  setWidth: React.Dispatch<React.SetStateAction<number>>,
-  event: LayoutChangeEvent,
-) {
-  const nextWidth = Math.round(event.nativeEvent.layout.width);
-  setWidth((current) => retainWorkspaceTabMeasuredWidth(current, nextWidth));
-}
 
 function normalizeAgentTooltipTitle(title: string): string {
   return title.replace(/\s+/g, " ").trim();
@@ -309,8 +298,8 @@ function WorkspacePaneToolbarActions({
   onTogglePaneMaximized?: () => void;
 }) {
   const { t } = useTranslation();
-  const splitRightKeys = useShortcutKeys("workspace-pane-split-right");
-  const splitDownKeys = useShortcutKeys("workspace-pane-split-down");
+  const splitRightKeys = useShortcutKeys("paseo/workspace.pane.split.right");
+  const splitDownKeys = useShortcutKeys("paseo/workspace.pane.split.down");
   const splitActionsVisible = showSplitActions && Boolean(onSplitRight && onSplitDown);
   const splitRightLeading = useMemo(
     () => <ThemedColumns2 size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />,
@@ -404,20 +393,18 @@ function WorkspacePaneToolbarActions({
 function WorkspaceExitFocusModeButton({
   visible,
   onPress,
-  onLayout,
 }: {
   visible: boolean;
   onPress: () => void;
-  onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useTranslation();
-  const focusModeKeys = useShortcutKeys("toggle-focus");
+  const focusModeKeys = useShortcutKeys("paseo/workspace.focus.toggle");
   if (!visible) {
     return null;
   }
 
   return (
-    <View style={styles.exitFocusModeSlot} onLayout={onLayout}>
+    <View style={styles.exitFocusModeSlot}>
       <ToolbarButton
         label={t("workspace.tabs.actions.exitFocusMode")}
         shortcut={focusModeKeys}
@@ -503,8 +490,13 @@ interface WorkspaceTabLabelMeasurement {
 const TabMeasurementCache = createContext<Map<string, WorkspaceTabLabelMeasurement> | null>(null);
 
 export function WorkspaceTabMeasurementScope({ children }: { children: React.ReactNode }) {
-  const cache = useMemo(() => new Map<string, WorkspaceTabLabelMeasurement>(), []);
-  return <TabMeasurementCache.Provider value={cache}>{children}</TabMeasurementCache.Provider>;
+  const parentCache = useContext(TabMeasurementCache);
+  const localCache = useMemo(() => new Map<string, WorkspaceTabLabelMeasurement>(), []);
+  return (
+    <TabMeasurementCache.Provider value={parentCache ?? localCache}>
+      {children}
+    </TabMeasurementCache.Provider>
+  );
 }
 
 interface WorkspaceTabTrackSnapshot {
@@ -573,10 +565,13 @@ export interface WorkspaceDesktopTabsRowProps {
   onSplitDown?: () => void;
   focusModeEnabled: boolean;
   onExitFocusMode: () => void;
+  /** Exact synchronous width available for this tab rail from `ShellLayout` (avoids `onLayout` pass). */
+  availableWidth?: number;
 }
 
 interface ResolvedWorkspaceDesktopTabsRowProps extends Omit<WorkspaceDesktopTabsRowProps, "tabs"> {
   tabs: ResolvedWorkspaceDesktopTabRowItem[];
+  expectedTabKeys: ReadonlySet<string>;
 }
 
 interface WorkspaceDesktopTabPresentationSlotProps {
@@ -1006,7 +1001,7 @@ function TabChip({
 
         <ContextMenuContent
           align="start"
-          width={DROPDOWN_WIDTH}
+          minWidth={DROPDOWN_WIDTH}
           pages={openWith.pages}
           testID={contextMenuTestId}
         >
@@ -1026,45 +1021,20 @@ function TabChip({
   );
 }
 
+/**
+ * Opens the new-tab menu in the pane that owns the keys. The pane is a scope,
+ * so it goes ahead of the workspace's own handler, which opens it in whichever
+ * pane has focus.
+ */
 export function useWorkspaceNewTabKeyboardAction({
-  handlerName = "workspace-new-tab",
   ownsKeyboardShortcuts,
-  normalizedServerId,
-  normalizedWorkspaceId,
-  paneId,
   createNewTab,
 }: {
-  handlerName?: string;
   ownsKeyboardShortcuts: boolean;
-  normalizedServerId: string;
-  normalizedWorkspaceId: string;
-  paneId?: string;
   createNewTab: () => void;
 }) {
-  const handleNewTabKeyboardAction = useCallback(
-    (action: KeyboardActionDefinition): boolean => {
-      if (!ownsKeyboardShortcuts) return false;
-      if (action.id === "workspace.tab.menu.open") {
-        createNewTab();
-        return true;
-      }
-      return false;
-    },
-    [createNewTab, ownsKeyboardShortcuts],
-  );
-
-  useKeyboardActionHandler({
-    handlerId: buildWorkspaceKeyboardHandlerId({
-      name: handlerName,
-      serverId: normalizedServerId,
-      workspaceId: normalizedWorkspaceId,
-      paneId,
-    }),
-    actions: ["workspace.tab.menu.open"],
-    enabled: ownsKeyboardShortcuts,
-    priority: 200,
-    handle: handleNewTabKeyboardAction,
-  });
+  const actionScope = useActionScope("paseo/workspace-pane", { active: ownsKeyboardShortcuts });
+  useActionHandler("paseo/workspace.tab.menu.open", createNewTab, { scope: actionScope });
 }
 
 export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
@@ -1109,11 +1079,15 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
       }),
     [presentations, props.tabs],
   );
-  usePostRestoreRevealHold(resolvedTabs.length < props.tabs.length);
+  usePostUnarchiveRevealHold(resolvedTabs.length < props.tabs.length);
 
   return (
     <>
-      <ResolvedWorkspaceDesktopTabsRow {...props} tabs={resolvedTabs} />
+      <ResolvedWorkspaceDesktopTabsRow
+        {...props}
+        tabs={resolvedTabs}
+        expectedTabKeys={currentTabKeys}
+      />
       {props.tabs.map(({ tab }) => (
         <WorkspaceDesktopTabPresentationSlot
           key={`${tab.key}:${tab.kind}`}
@@ -1127,6 +1101,131 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
   );
 }
 
+function buildWorkspaceTabLayoutMetrics(input: {
+  focusModeEnabled: boolean;
+  showPaneSplitActions: boolean;
+  showPaneMaximizeAction: boolean;
+}) {
+  return {
+    rowHorizontalInset: 0,
+    actionsReservedWidth: Math.max(
+      0,
+      DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
+        (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
+        (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
+        (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
+    ),
+    rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
+    tabGap: TAB_CHIP_GAP,
+    minTabWidth: TAB_MIN_WIDTH,
+    maxTabWidth: TAB_MAX_WIDTH,
+    tabIconWidth: TAB_ICON_WIDTH,
+    tabContentGap: TAB_CONTENT_GAP,
+    tabHorizontalPadding: TAB_CHIP_HORIZONTAL_PADDING,
+    closeButtonWidth: TAB_CLOSE_BUTTON_RESERVED_WIDTH,
+  };
+}
+
+function useTabLabelMeasurements(expectedTabKeys: ReadonlySet<string>) {
+  const measurementCache = useContext(TabMeasurementCache);
+  const [labelMeasurements, setLabelMeasurements] = useState(() => new Map(measurementCache ?? []));
+
+  useLayoutEffect(() => {
+    if (!measurementCache) return;
+    // Merge this row's measurements without clearing sibling panes' cached widths inside a shared
+    // WorkspaceTabMeasurementScope (e.g. split panes + Explorer dock).
+    for (const [key, value] of labelMeasurements) {
+      measurementCache.set(key, value);
+    }
+  }, [measurementCache, labelMeasurements]);
+
+  useEffect(() => {
+    setLabelMeasurements((current) => {
+      const removedKeys = [...current.keys()].filter((key) => !expectedTabKeys.has(key));
+      if (removedKeys.length === 0) {
+        return current;
+      }
+      const next = new Map(current);
+      for (const key of removedKeys) {
+        next.delete(key);
+      }
+      return next;
+    });
+  }, [expectedTabKeys]);
+
+  const handleTabLabelLayout = useCallback(
+    (key: string, label: string, event: LayoutChangeEvent) => {
+      const width = Math.ceil(event.nativeEvent.layout.width);
+      if (width <= 0) {
+        return;
+      }
+      setLabelMeasurements((current) => {
+        const measurement = current.get(key);
+        if (measurement?.label === label && measurement.width === width) {
+          return current;
+        }
+        const next = new Map(current);
+        next.set(key, { label, width });
+        return next;
+      });
+    },
+    [],
+  );
+
+  return { labelMeasurements, handleTabLabelLayout };
+}
+
+function useWorkspaceTabTrackSnapshot(input: {
+  tabs: ResolvedWorkspaceDesktopTabRowItem[];
+  tabLabels: WorkspaceTabLabel[];
+  tabLabelSignature: string;
+  tabsContainerWidth: number;
+  labelMeasurements: Map<string, WorkspaceTabLabelMeasurement>;
+}): WorkspaceTabTrackSnapshot | null {
+  const { tabs, tabLabels, tabLabelSignature, tabsContainerWidth, labelMeasurements } = input;
+  const [retainedTrackSnapshot, setRetainedTrackSnapshot] =
+    useState<WorkspaceTabTrackSnapshot | null>(null);
+
+  const measuredLabelWidths = useMemo(
+    () =>
+      tabsContainerWidth > 0 ? completeWorkspaceTabLabelWidths(tabLabels, labelMeasurements) : null,
+    [labelMeasurements, tabLabels, tabsContainerWidth],
+  );
+  const synchronousTrackSnapshot = useMemo<WorkspaceTabTrackSnapshot | null>(() => {
+    if (!measuredLabelWidths) {
+      return null;
+    }
+    return {
+      signature: tabLabelSignature,
+      tabs,
+      labels: tabLabels,
+      labelWidths: measuredLabelWidths,
+    };
+  }, [measuredLabelWidths, tabLabelSignature, tabLabels, tabs]);
+
+  useLayoutEffect(() => {
+    if (!synchronousTrackSnapshot) {
+      return;
+    }
+    setRetainedTrackSnapshot((current) => {
+      if (
+        current?.signature === synchronousTrackSnapshot.signature &&
+        sameWidths(current.labelWidths, synchronousTrackSnapshot.labelWidths)
+      ) {
+        return current;
+      }
+      return synchronousTrackSnapshot;
+    });
+  }, [synchronousTrackSnapshot]);
+
+  return synchronousTrackSnapshot ?? retainedTrackSnapshot;
+}
+
+function useTabRailWidth(availableWidth: number | undefined): number {
+  const centerChrome = useCenterChromeLayout();
+  return availableWidth ?? centerChrome.tabRailWidth;
+}
+
 function ResolvedWorkspaceDesktopTabsRow({
   host = "main",
   launchPurpose = "primary",
@@ -1134,6 +1233,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   isFocused = false,
   ownsKeyboardShortcuts = isFocused,
   tabs,
+  expectedTabKeys,
   normalizedServerId,
   normalizedWorkspaceId,
   setHoveredCloseTabKey,
@@ -1160,50 +1260,23 @@ function ResolvedWorkspaceDesktopTabsRow({
   onSplitDown,
   focusModeEnabled,
   onExitFocusMode,
+  availableWidth,
 }: ResolvedWorkspaceDesktopTabsRowProps) {
   const { t } = useTranslation();
   const isCompact = useIsCompactFormFactor();
-  const newTabKeys = useShortcutKeys("workspace-tab-new");
-  const [tabsContainerWidth, setTabsContainerWidth] = useState<number>(0);
-  const [exitFocusModeWidth, setExitFocusModeWidth] = useState<number>(0);
+  const tabsContainerWidth = useTabRailWidth(availableWidth);
+  const newTabKeys = useShortcutKeys("paseo/workspace.tab.menu.open");
   const tabScrollBoundary = useHorizontalScrollBoundary();
-  const measurementCache = useContext(TabMeasurementCache);
-  const [labelMeasurements, setLabelMeasurements] = useState(() => new Map(measurementCache ?? []));
-  useLayoutEffect(() => {
-    if (!measurementCache) return;
-    measurementCache.clear();
-    for (const [key, value] of labelMeasurements) measurementCache.set(key, value);
-  }, [measurementCache, labelMeasurements]);
-  const [trackSnapshot, setTrackSnapshot] = useState<WorkspaceTabTrackSnapshot | null>(null);
-
-  const handleTabsContainerLayout = useCallback((event: LayoutChangeEvent) => {
-    updateMeasuredWidth(setTabsContainerWidth, event);
-  }, []);
-
-  const handleExitFocusModeLayout = useCallback((event: LayoutChangeEvent) => {
-    updateMeasuredWidth(setExitFocusModeWidth, event);
-  }, []);
+  const { labelMeasurements, handleTabLabelLayout } = useTabLabelMeasurements(expectedTabKeys);
 
   const layoutMetrics = useMemo(
-    () => ({
-      rowHorizontalInset: 0,
-      actionsReservedWidth: Math.max(
-        0,
-        DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
-          (focusModeEnabled ? exitFocusModeWidth : 0) +
-          (showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
-          (showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
-      ),
-      rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
-      tabGap: TAB_CHIP_GAP,
-      minTabWidth: TAB_MIN_WIDTH,
-      maxTabWidth: TAB_MAX_WIDTH,
-      tabIconWidth: TAB_ICON_WIDTH,
-      tabContentGap: TAB_CONTENT_GAP,
-      tabHorizontalPadding: TAB_CHIP_HORIZONTAL_PADDING,
-      closeButtonWidth: TAB_CLOSE_BUTTON_RESERVED_WIDTH,
-    }),
-    [exitFocusModeWidth, focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
+    () =>
+      buildWorkspaceTabLayoutMetrics({
+        focusModeEnabled,
+        showPaneSplitActions,
+        showPaneMaximizeAction,
+      }),
+    [focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
   );
 
   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1250,68 +1323,14 @@ function ResolvedWorkspaceDesktopTabsRow({
     [fallbackTabLabels, tabs],
   );
   const tabLabelSignature = useMemo(() => workspaceTabLabelSignature(tabLabels), [tabLabels]);
-  const currentTabLabelKeys = useMemo(() => new Set(tabLabels.map(({ key }) => key)), [tabLabels]);
-  useEffect(() => {
-    setLabelMeasurements((current) => {
-      const removedKeys = [...current.keys()].filter((key) => !currentTabLabelKeys.has(key));
-      if (removedKeys.length === 0) {
-        return current;
-      }
-      const next = new Map(current);
-      for (const key of removedKeys) {
-        next.delete(key);
-      }
-      return next;
-    });
-  }, [currentTabLabelKeys]);
-  const publishMeasuredTrack = useCallback(() => {
-    if (tabsContainerWidth <= 0) {
-      return;
-    }
-    const labelWidths = completeWorkspaceTabLabelWidths(tabLabels, labelMeasurements);
-    if (!labelWidths) {
-      return;
-    }
-
-    setTrackSnapshot((current) => {
-      if (
-        current?.signature === tabLabelSignature &&
-        sameWidths(current.labelWidths, labelWidths)
-      ) {
-        return current;
-      }
-      return {
-        signature: tabLabelSignature,
-        tabs,
-        labels: tabLabels,
-        labelWidths,
-      };
-    });
-  }, [labelMeasurements, tabLabelSignature, tabLabels, tabs, tabsContainerWidth]);
-
-  useLayoutEffect(() => {
-    publishMeasuredTrack();
-  }, [publishMeasuredTrack]);
-  usePostRestoreRevealHold(tabs.length > 0 && trackSnapshot?.signature !== tabLabelSignature);
-
-  const handleTabLabelLayout = useCallback(
-    (key: string, label: string, event: LayoutChangeEvent) => {
-      const width = Math.ceil(event.nativeEvent.layout.width);
-      if (width <= 0) {
-        return;
-      }
-      setLabelMeasurements((current) => {
-        const measurement = current.get(key);
-        if (measurement?.label === label && measurement.width === width) {
-          return current;
-        }
-        const next = new Map(current);
-        next.set(key, { label, width });
-        return next;
-      });
-    },
-    [],
-  );
+  const trackSnapshot = useWorkspaceTabTrackSnapshot({
+    tabs,
+    tabLabels,
+    tabLabelSignature,
+    tabsContainerWidth,
+    labelMeasurements,
+  });
+  usePostUnarchiveRevealHold(tabs.length > 0 && trackSnapshot?.signature !== tabLabelSignature);
 
   const displayedTabs = useMemo(() => {
     if (!trackSnapshot) {
@@ -1332,9 +1351,14 @@ function ResolvedWorkspaceDesktopTabsRow({
     metrics: layoutMetrics,
     compact: isCompact,
   });
-  // The strip hides its scrollbar and relies on the edge shades, so a plain mouse wheel
-  // has to pan it; otherwise tabs past the viewport are unreachable without a trackpad.
-  const tabsScrollRef = useWorkspaceTabsWheelScroll(layout.requiresHorizontalScrollFallback);
+  const activeTabKey = useMemo(() => {
+    const activeTab = displayedTabs.find((item) => item.isActive);
+    return activeTab ? tabKeyExtractor(activeTab) : null;
+  }, [displayedTabs]);
+  const tabsScrollRef = useWorkspaceTabsScroll(
+    layout.requiresHorizontalScrollFallback,
+    activeTabKey,
+  );
 
   // A scroll view keeps its offset when its content shrinks under the viewport, so a row that
   // stops scrolling would leave the tabs it had panned past out of view with no way back.
@@ -1362,13 +1386,7 @@ function ResolvedWorkspaceDesktopTabsRow({
 
   const createNewTab = useCallback(() => onCreateNewTab({ paneId }), [onCreateNewTab, paneId]);
 
-  useWorkspaceNewTabKeyboardAction({
-    ownsKeyboardShortcuts,
-    normalizedServerId,
-    normalizedWorkspaceId,
-    paneId,
-    createNewTab,
-  });
+  useWorkspaceNewTabKeyboardAction({ ownsKeyboardShortcuts, createNewTab });
 
   const rail: WorkspaceTabRailSurface = host === "explorer" ? "sidebar" : "surface";
   const onSidebar = rail === "sidebar";
@@ -1463,7 +1481,6 @@ function ResolvedWorkspaceDesktopTabsRow({
       style={[styles.tabsContainer, onSidebar && styles.tabsContainerSidebar]}
       testID="workspace-tabs-row"
       dataSet={MATERIAL_SLOTS.header}
-      onLayout={handleTabsContainerLayout}
     >
       <View
         style={styles.tabLabelMeasurements}
@@ -1480,11 +1497,7 @@ function ResolvedWorkspaceDesktopTabsRow({
           />
         ))}
       </View>
-      <WorkspaceExitFocusModeButton
-        visible={focusModeEnabled}
-        onPress={onExitFocusMode}
-        onLayout={handleExitFocusModeLayout}
-      />
+      <WorkspaceExitFocusModeButton visible={focusModeEnabled} onPress={onExitFocusMode} />
       <View style={styles.tabsScrollContainer}>
         <Animated.ScrollView
           ref={tabsScrollRef}
@@ -1707,9 +1720,12 @@ const styles = StyleSheet.create((theme) => ({
     minWidth: 0,
     flex: 1,
     alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "stretch",
   },
   tabsScrollFitContent: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
   },
   tabsScrollOverflow: {
     flex: 1,

@@ -8,6 +8,7 @@ import {
   openSideChatPanel,
   restoreSideChatsForServer,
   showSideChatHistory,
+  type SideChatLifecycleClient,
   type SideChatLifecycleEffects,
 } from "./lifecycle";
 import { sideChatKey } from "./model";
@@ -52,6 +53,81 @@ afterEach(() => {
 });
 
 describe("side chat lifecycle", () => {
+  it("retains the ready conversation through a pending reconnect, failure and retry", async () => {
+    const reconnect = deferred<SideChatPayload>();
+    const resumedIds: Array<string | undefined> = [];
+    const client: SideChatLifecycleClient = {
+      openAgentSideChat: async (_parentAgentId, _options, resume) => {
+        resumedIds.push(resume?.sideAgentId);
+        return resumedIds.length === 1 ? reconnect.promise : payload("side-a");
+      },
+      closeAgentSideChat: async () => payload("side-a"),
+    };
+    useSideChatStore.getState().setPanel(key, {
+      status: "ready",
+      generation: 1,
+      sideAgentId: "side-a",
+    });
+
+    const restoring = restoreSideChatsForServer("server", client);
+    expect(selectSideChatPanel(useSideChatStore.getState(), key)).toMatchObject({
+      status: "ready",
+      sideAgentId: "side-a",
+      reconnect: { status: "pending" },
+    });
+    reconnect.reject(new Error("connection lost"));
+    await restoring;
+    expect(selectSideChatPanel(useSideChatStore.getState(), key)).toMatchObject({
+      status: "ready",
+      sideAgentId: "side-a",
+      reconnect: { status: "error", error: "connection lost" },
+    });
+
+    await restoreSideChatsForServer("server", client);
+    expect(resumedIds).toEqual(["side-a", "side-a"]);
+    expect(selectSideChatPanel(useSideChatStore.getState(), key)).toEqual({
+      status: "ready",
+      generation: expect.any(Number),
+      sideAgentId: "side-a",
+    });
+  });
+
+  it("keeps the draft bound to the selected side chat if a resume returns another id", async () => {
+    const client: SideChatLifecycleClient = {
+      openAgentSideChat: async () => payload("side-b"),
+      closeAgentSideChat: async () => payload("side-a"),
+    };
+    useSideChatStore.getState().setPanel(key, {
+      status: "ready",
+      generation: 1,
+      sideAgentId: "side-a",
+    });
+    await restoreSideChatsForServer("server", client);
+    expect(selectSideChatPanel(useSideChatStore.getState(), key)).toMatchObject({
+      status: "ready",
+      sideAgentId: "side-a",
+      reconnect: { status: "error" },
+    });
+  });
+
+  it("ignores a failed reconnect after the user returns to history", async () => {
+    const pending = deferred<SideChatPayload>();
+    const client: SideChatLifecycleClient = {
+      openAgentSideChat: () => pending.promise,
+      closeAgentSideChat: async () => payload("side-a"),
+    };
+    useSideChatStore.getState().setPanel(key, {
+      status: "ready",
+      generation: 1,
+      sideAgentId: "side-a",
+    });
+    const restoring = restoreSideChatsForServer("server", client);
+    showSideChatHistory(key);
+    pending.reject(new Error("connection lost"));
+    await restoring;
+    expect(selectSideChatPanel(useSideChatStore.getState(), key)?.status).toBe("history");
+  });
+
   it("clears only the local panel when its parent agent is deleted", () => {
     const cleanup = effects();
     useSideChatStore.getState().setPanel(sideChatKey("server", "parent"), {

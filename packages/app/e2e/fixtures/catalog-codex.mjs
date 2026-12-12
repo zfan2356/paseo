@@ -21,6 +21,14 @@ const models = [
 function send(message) {
   process.stdout.write(JSON.stringify(message) + "\n");
 }
+
+function injectInstructions({ threadId, items }) {
+  if (!threadId || items?.[0]?.role !== "developer") {
+    throw new Error("Expected an instruction snapshot for the forked thread");
+  }
+  return {};
+}
+
 function respond(method, params) {
   switch (method) {
     case "initialize":
@@ -49,6 +57,8 @@ function respond(method, params) {
         approvalsReviewer: "user",
         sandbox: { type: "dangerFullAccess" },
       };
+    case "thread/inject_items":
+      return injectInstructions(params);
     case "thread/archive":
     case "thread/unsubscribe":
       return {};

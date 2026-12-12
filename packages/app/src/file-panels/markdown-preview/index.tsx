@@ -1,3 +1,4 @@
+import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { resolveMarkdownFileDirectory } from "@/components/markdown/image-source";
 import {
@@ -12,6 +13,7 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import { MarkdownHeadingSlugger, resolveMarkdownPreviewLink, sameMarkdownDocument } from "./links";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { parseMarkdownPreviewDocument } from "./document";
 
 export function FileMarkdownPreview({
@@ -31,6 +33,7 @@ export function FileMarkdownPreview({
   client?: DaemonClient | null;
   serverId?: string;
 }) {
+  const isCompact = useIsCompactFormFactor();
   const previewId = useId();
   const { openFileInWorkspace } = usePaneContext();
   const navigateLink = useStableEvent((href: string) => {
@@ -59,9 +62,19 @@ export function FileMarkdownPreview({
   const document = useMemo(() => parseMarkdownPreviewDocument(source), [source]);
   const environment = useAssistantFileLinkEnvironment();
   const relativePathBase = resolveMarkdownFileDirectory({ markdownPath: filePath, workspaceRoot });
+  const occurrenceContext = useMemo(
+    () => ({
+      occurrenceKey: `file-preview:${serverId ?? "local"}:${workspaceRoot ?? ""}:${filePath}`,
+      ephemeral: true,
+    }),
+    [filePath, serverId, workspaceRoot],
+  );
 
   return (
-    <View nativeID={previewId} style={styles.outerGutter}>
+    <View
+      nativeID={previewId}
+      style={[styles.outerGutter, isCompact ? styles.outerGutterCompact : styles.outerGutterWide]}
+    >
       <View style={styles.readingFrame} testID="markdown-preview-frame">
         {document.frontMatter.length > 0 ? (
           <View style={styles.frontMatterTable} testID="markdown-front-matter">
@@ -88,14 +101,16 @@ export function FileMarkdownPreview({
           {...environment}
           relativePathBase={relativePathBase ?? undefined}
         >
-          <MarkdownRenderer
-            text={document.body}
-            onNavigateLink={navigateLink}
-            filePath={filePath}
-            workspaceRoot={workspaceRoot}
-            client={client}
-            serverId={serverId}
-          />
+          <MarkdownOccurrenceContext.Provider value={occurrenceContext}>
+            <MarkdownRenderer
+              text={document.body}
+              onNavigateLink={navigateLink}
+              filePath={filePath}
+              workspaceRoot={workspaceRoot}
+              client={client}
+              serverId={serverId}
+            />
+          </MarkdownOccurrenceContext.Provider>
         </AssistantFileLinkResolverProvider>
       </View>
     </View>
@@ -117,11 +132,13 @@ function scrollToHeading(previewId: string, anchor: string) {
 const styles = StyleSheet.create((theme) => ({
   outerGutter: {
     width: "100%",
-    paddingHorizontal: {
-      xs: theme.spacing[3],
-      md: theme.spacing[4],
-    },
     paddingVertical: theme.spacing[4],
+  },
+  outerGutterCompact: {
+    paddingHorizontal: theme.spacing[3],
+  },
+  outerGutterWide: {
+    paddingHorizontal: theme.spacing[4],
   },
   readingFrame: {
     width: "100%",

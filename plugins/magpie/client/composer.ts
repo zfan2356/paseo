@@ -23,7 +23,16 @@ export function composerGroup(
 ) {
   if (!snapshot?.available || !["codex", "claude"].includes(agent.provider) || !agent.model)
     return null;
-  const id = agent.model.replace(/^(codex|claude|ichat)\//, "").toLowerCase();
+  const model = agent.model;
+  if (model.startsWith("auto/") || model.startsWith("group/")) {
+    const group = snapshot.groups.find((candidate) =>
+      model.startsWith("auto/") ? candidate.ref === model : `group/${candidate.id}` === model,
+    );
+    return group?.controllable && group.members[0]?.id.startsWith(`${agent.provider}/`)
+      ? group
+      : null;
+  }
+  const id = model.replace(/^(codex|claude|ichat)\//, "").toLowerCase();
   const prefix = agent.provider === "codex" ? "gpt-" : "claude-";
   if (!id.startsWith(prefix)) return null;
   return snapshot.groups.find((group) => group.id === id && group.controllable) ?? null;

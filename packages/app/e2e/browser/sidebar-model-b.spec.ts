@@ -7,33 +7,30 @@ import { seedWorkspace, type SeededWorkspace } from "../support/helpers/seed-cli
 import { seedMockAgentWorkspace, openAgentRoute } from "../support/helpers/mock-agent";
 import { getServerId } from "../support/helpers/server-id";
 import { projectEquivalenceViewKey } from "../support/helpers/project-view-key";
-import { selectSidebarStatusGrouping } from "../support/helpers/sidebar";
-import { openDirectoryResources, waitForSidebarHydration } from "../support/helpers/workspace-ui";
+import { openDirectoryResources } from "../support/helpers/workspace-ui";
 import { waitForSettledPosition } from "../support/helpers/sheet-layout";
 
 // The sidebar and directory resources share the original workspace projection.
 
 function workspaceRow(page: Page, workspaceId: string) {
-  return page
-    .getByTestId("workspace-resource-list")
-    .getByTestId(`sidebar-workspace-row-${getServerId()}:${workspaceId}`);
+  return page.getByTestId(`sidebar-workspace-row-${getServerId()}:${workspaceId}`);
 }
 
 function projectRow(page: Page, projectKey: string) {
-  return page
-    .getByTestId("workspace-resource-list")
-    .getByTestId(`sidebar-project-row-${projectEquivalenceViewKey(projectKey)}`);
+  return page.getByTestId(`sidebar-project-row-${projectEquivalenceViewKey(projectKey)}`);
 }
 
 function projectNewWorktreeIcon(page: Page, projectKey: string) {
-  return page
-    .getByTestId("workspace-resource-list")
-    .getByTestId(`sidebar-project-new-worktree-${projectEquivalenceViewKey(projectKey)}`);
+  return page.getByTestId(`sidebar-project-new-worktree-${projectEquivalenceViewKey(projectKey)}`);
 }
 
 async function seedSecondWorkspace(seeded: SeededWorkspace, title: string): Promise<string> {
   const created = await seeded.client.createWorkspace({
-    source: { kind: "directory", path: seeded.repoPath, projectId: seeded.projectId },
+    source: {
+      kind: "directory",
+      path: seeded.repoPath,
+      projectId: seeded.projectId,
+    },
     title,
   });
   if (!created.workspace) {
@@ -49,25 +46,40 @@ test.describe("Model B sidebar shape", () => {
     page,
   }) => {
     const gitProject = await seedWorkspace({ repoPrefix: "model-b-git-" });
-    const nonGitProject = await seedWorkspace({ repoPrefix: "model-b-nongit-", git: false });
+    const nonGitProject = await seedWorkspace({
+      repoPrefix: "model-b-nongit-",
+      git: false,
+    });
 
     try {
       const gitSecondId = await seedSecondWorkspace(gitProject, "Git second");
       const nonGitSecondId = await seedSecondWorkspace(nonGitProject, "Non-git second");
 
       await gotoAppShell(page);
-      await waitForSidebarHydration(page);
+      await expect(page.getByTestId("sidebar-project-workspace-list-scroll")).toBeVisible();
 
       // Both projects are expandable parents — the non-git one is NOT flattened
       // into a bare workspace link.
-      await expect(projectRow(page, gitProject.projectKey)).toBeVisible({ timeout: 30_000 });
-      await expect(projectRow(page, nonGitProject.projectKey)).toBeVisible({ timeout: 30_000 });
+      await expect(projectRow(page, gitProject.projectKey)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(projectRow(page, nonGitProject.projectKey)).toBeVisible({
+        timeout: 30_000,
+      });
 
       // Each parent shows both of its workspace rows underneath.
-      await expect(workspaceRow(page, gitProject.workspaceId)).toBeVisible({ timeout: 30_000 });
-      await expect(workspaceRow(page, gitSecondId)).toBeVisible({ timeout: 30_000 });
-      await expect(workspaceRow(page, nonGitProject.workspaceId)).toBeVisible({ timeout: 30_000 });
-      await expect(workspaceRow(page, nonGitSecondId)).toBeVisible({ timeout: 30_000 });
+      await expect(workspaceRow(page, gitProject.workspaceId)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(workspaceRow(page, gitSecondId)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(workspaceRow(page, nonGitProject.workspaceId)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(workspaceRow(page, nonGitSecondId)).toBeVisible({
+        timeout: 30_000,
+      });
 
       // Both projects show a per-row New workspace icon (revealed on hover): the
       // git project can branch off a worktree, and the non-git project can add
@@ -110,10 +122,15 @@ test.describe("Model B sidebar shape", () => {
         page.locator('[data-testid^="workspace-tab-terminal_"]').filter({ visible: true }).first(),
       ).toBeVisible({ timeout: 30_000 });
 
-      // A shared workspace stays one row while its agent and terminal tabs remain inside it.
-      await openDirectoryResources(page);
-      const sidebar = page.getByTestId("workspace-resource-list").filter({ visible: true }).first();
-      await expect(workspaceRow(page, mock.workspaceId).first()).toBeVisible({ timeout: 30_000 });
+      // The deepest level inside the sidebar is the workspace row: no tab,
+      // agent, or terminal element appears as a sidebar descendant.
+      const sidebar = page
+        .getByTestId("sidebar-project-workspace-list-scroll")
+        .filter({ visible: true })
+        .first();
+      await expect(workspaceRow(page, mock.workspaceId).first()).toBeVisible({
+        timeout: 30_000,
+      });
       await expect(sidebar.locator('[data-testid^="workspace-tab-"]')).toHaveCount(0);
       await expect(sidebar.locator('[data-testid^="sidebar-agent-row-"]')).toHaveCount(0);
       await expect(sidebar.locator('[data-testid^="sidebar-terminal-row-"]')).toHaveCount(0);
@@ -125,7 +142,9 @@ test.describe("Model B sidebar shape", () => {
   test("status grouping shows only workspace rows and moves a single row when its status changes", async ({
     page,
   }) => {
-    const idleProject = await seedWorkspace({ repoPrefix: "model-b-status-idle-" });
+    const idleProject = await seedWorkspace({
+      repoPrefix: "model-b-status-idle-",
+    });
     const activeMock = await seedMockAgentWorkspace({
       repoPrefix: "model-b-status-active-",
       title: "Working workspace",
@@ -135,13 +154,20 @@ test.describe("Model B sidebar shape", () => {
 
     try {
       await gotoAppShell(page);
-      await waitForSidebarHydration(page);
-      await expect(workspaceRow(page, idleProject.workspaceId)).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("sidebar-project-workspace-list-scroll")).toBeVisible();
+      await expect(workspaceRow(page, idleProject.workspaceId)).toBeVisible({
+        timeout: 30_000,
+      });
 
       // Switch to status grouping.
-      await selectSidebarStatusGrouping(page);
+      await page.getByTestId("sidebar-display-preferences-menu").click();
+      await page.getByTestId("sidebar-display-grouping").click();
+      await page.getByTestId("sidebar-grouping-status").click();
 
-      const sidebar = page.getByTestId("workspace-resource-list").filter({ visible: true }).first();
+      const sidebar = page
+        .getByTestId("sidebar-status-list-scroll")
+        .filter({ visible: true })
+        .first();
 
       // The idle workspace lands in the Done bucket; the busy mock-agent workspace
       // lands in the Working bucket. Each workspace is bucketed independently.
@@ -228,6 +254,10 @@ for (const width of [1200, 390]) {
         .filter({ visible: true });
       await expect(row).toBeVisible();
       await expect(row).toHaveCount(1);
+      await page.getByTestId("session-group-by-directory").click();
+      await expect(row).toHaveCount(1);
+      await page.getByTestId("session-group-by-project").click();
+      await expect(row).toHaveCount(1);
       await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(0);
       if (width === 390) await page.getByTestId("sidebar-close").click();
       const { openFilesPanel } = await import("../support/helpers/workspace-tabs");
@@ -280,7 +310,10 @@ test("session panels keep a non-Git launch directory and report an expired bindi
   page,
 }) => {
   const { createTempDirectory } = await import("../support/helpers/workspace");
-  const launch = await seedWorkspace({ repoPrefix: "session-nongit-", git: false });
+  const launch = await seedWorkspace({
+    repoPrefix: "session-nongit-",
+    git: false,
+  });
   const expired = await createTempDirectory("session-expired-");
   const agent = await launch.client.createAgent({
     provider: "mock",
@@ -291,9 +324,15 @@ test("session panels keep a non-Git launch directory and report an expired bindi
     model: "e2e-fast-stream",
   });
   try {
-    await launch.client.mutateSessionContext(agent.id, { kind: "link", path: expired.path });
+    await launch.client.mutateSessionContext(agent.id, {
+      kind: "link",
+      path: expired.path,
+    });
     await expired.cleanup();
-    await openAgentRoute(page, { agentId: agent.id, workspaceId: launch.workspaceId });
+    await openAgentRoute(page, {
+      agentId: agent.id,
+      workspaceId: launch.workspaceId,
+    });
     const { openFilesPanel } = await import("../support/helpers/workspace-tabs");
     await openFilesPanel(page);
     const selector = page.getByTestId("session-directory-select").filter({ visible: true });
@@ -364,7 +403,10 @@ test("session panels resolve nested directory changes against the checkout root"
   const binding = path.join(repo.path, "sub");
   try {
     await writeFile(path.join(binding, "nested.txt"), "updated\n");
-    await mock.client.mutateSessionContext(mock.agentId, { kind: "link", path: binding });
+    await mock.client.mutateSessionContext(mock.agentId, {
+      kind: "link",
+      path: binding,
+    });
     await openAgentRoute(page, mock);
     const composer = page
       .locator("textarea[data-composer-input]")
@@ -376,9 +418,12 @@ test("session panels resolve nested directory changes against the checkout root"
     await openChangesTreePanel(page);
     await page.getByTestId("session-directory-select").filter({ visible: true }).click();
     await page.getByRole("menuitem", { name: binding, exact: true }).click();
-    await expect(page.getByText(`Checkout: ${repo.path}`, { exact: true })).toBeVisible();
     const file = page.getByTestId("diff-tree-file-0-toggle").filter({ visible: true });
     await expect(file).toContainText("nested.txt");
+    await page.getByTestId("session-directory-select").filter({ visible: true }).click();
+    await expect(page.getByText(`Checkout: ${repo.path}`, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("session-directory-checkout")).toBeHidden();
     await file.click({ button: "right" });
     await page.getByTestId("diff-tree-file-0-add-to-chat").click();
     const attachment = page
@@ -397,7 +442,10 @@ test("session panels resolve nested directory changes against the checkout root"
 });
 
 async function captureSessionFailure(page: Page, info: TestInfo) {
-  await page.screenshot({ path: info.outputPath("failure-before-cleanup.png"), fullPage: true });
+  await page.screenshot({
+    path: info.outputPath("failure-before-cleanup.png"),
+    fullPage: true,
+  });
   await writeFailureEvidence(
     info.outputPath("failure-before-cleanup.txt"),
     await page.locator("body").ariaSnapshot(),
@@ -439,7 +487,9 @@ test("Explorer resource action leaves Files and Changes readable at minimum dock
       ["changes_tree", "Changes"],
     ]) {
       const tab = explorer.getByTestId(`workspace-tab-${id}`);
-      await expect(tab.getByText(label, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(tab.getByText(label, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
       const captionFits = await tab.getByText(label, { exact: true }).evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);

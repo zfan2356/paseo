@@ -63,11 +63,17 @@ export async function openSideChatPanel(input: {
   client: SideChatLifecycleClient;
 }): Promise<void> {
   const generation = allocateGeneration();
-  useSideChatStore.getState().setPanel(input.key, {
-    status: "opening",
-    generation,
-    sideAgentId: input.sideAgentId,
-  });
+  const state = useSideChatStore.getState();
+  const previous = selectSideChatPanel(state, input.key);
+  // Keep the editor mounted, including its native IME session, while reattaching the same chat.
+  const retained =
+    previous?.status === "ready" && previous.sideAgentId === input.sideAgentId ? previous : null;
+  state.setPanel(
+    input.key,
+    retained
+      ? { ...retained, generation, reconnect: { status: "pending" } }
+      : { status: "opening", generation, sideAgentId: input.sideAgentId },
+  );
 
   try {
     const result = input.sideAgentId
@@ -80,6 +86,9 @@ export async function openSideChatPanel(input: {
     }
     if (!result.sideAgentId) {
       throw new Error("Daemon did not return a side chat agent");
+    }
+    if (input.sideAgentId && result.sideAgentId !== input.sideAgentId) {
+      throw new Error("Daemon resumed a different side chat");
     }
 
     const current = selectSideChatPanel(useSideChatStore.getState(), input.key);
@@ -103,12 +112,13 @@ export async function openSideChatPanel(input: {
     if (current?.generation !== generation) {
       return;
     }
-    useSideChatStore.getState().setPanel(input.key, {
-      status: "error",
-      generation,
-      error: errorMessage(error),
-      sideAgentId: input.sideAgentId,
-    });
+    const message = errorMessage(error);
+    state.setPanel(
+      input.key,
+      retained
+        ? { ...retained, generation, reconnect: { status: "error", error: message } }
+        : { status: "error", generation, error: message, sideAgentId: input.sideAgentId },
+    );
   }
 }
 

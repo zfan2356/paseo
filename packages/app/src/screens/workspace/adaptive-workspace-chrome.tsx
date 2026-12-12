@@ -1,35 +1,33 @@
 import { publishChromeClearance, workspaceChromeSlot } from "@/fork/materials/floating-layout";
-import { useCallback, useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
-import { selectWorkspaceChrome } from "./workspace-tab-layout";
+import { View } from "react-native";
+import type { ReactNode } from "react";
+import { useCenterChromeLayout } from "@/shell-layout/provider";
+import type { ShellHeaderVariant } from "@/shell-layout/types";
 import { WorkspaceTabMeasurementScope } from "./workspace-desktop-tabs-row";
 import type { WorkspaceTabDescriptor } from "./workspace-tabs-types";
 
 /**
- * Shows `children` (full header and tab rail) or `compactHeader` below the compact width.
+ * Shows `children` (full header and tab rail) or `compactHeader` directly from `ShellLayout`
+ * on Frame 1. The layout event only publishes the floating header clearance.
  * Without a compact header it always shows `children`, keeping the same tree so they never remount.
  */
 export function AdaptiveWorkspaceChrome({
   compactHeader,
   materialTab,
+  headerVariant,
   children,
 }: {
   compactHeader: ReactNode | null;
   materialTab?: { kind: string } | null;
+  headerVariant?: ShellHeaderVariant;
   children: ReactNode;
 }) {
-  const [width, setWidth] = useState<number | null>(null);
-  const measure = useCallback((event: LayoutChangeEvent) => {
-    publishChromeClearance(event);
-    const measured = event.nativeEvent.layout.width;
-    if (measured > 0) setWidth(measured);
-  }, []);
+  const centerChrome = useCenterChromeLayout();
+  const resolvedVariant = headerVariant ?? centerChrome.headerVariant;
   return (
     <WorkspaceTabMeasurementScope>
-      <View onLayout={measure} dataSet={workspaceChromeSlot(materialTab)}>
-        {compactHeader === null
-          ? children
-          : selectWorkspaceChrome({ width, compact: compactHeader, full: children })}
+      <View onLayout={publishChromeClearance} dataSet={workspaceChromeSlot(materialTab)}>
+        {compactHeader === null || resolvedVariant === "full" ? children : compactHeader}
       </View>
     </WorkspaceTabMeasurementScope>
   );

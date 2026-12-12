@@ -6,6 +6,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { expect, test as base } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
 import { connectNewWorkspaceDaemonClient } from "../support/helpers/new-workspace";
+import { approveClientPluginsInUi } from "../support/helpers/plugin-execution-approval";
 import { pluginRequirements } from "../support/helpers/plugin-fixture";
 import { connectDaemonClient } from "../support/helpers/daemon-client-loader";
 import {
@@ -60,6 +61,7 @@ test("Magpie opens its upstream page and navigates the native management views",
     await client.patchDaemonConfig({ pluginsEnabled: true });
     await client.installDirectoryPlugin(directory);
     await gotoAppShell(page);
+    await approveClientPluginsInUi(page, ["magpie"]);
     await page.getByRole("button", { name: "Magpie", exact: true }).click();
     const frame = page.frameLocator('iframe[title="Magpie"]');
     await expect(frame.locator("#nav")).toBeVisible();
@@ -150,11 +152,19 @@ test("mobile Magpie uses the real page and management API over plugin RPC", asyn
     await expect(page.locator("#view-providers .row").first()).toBeVisible();
     expect(calls).toContain("/api/providers");
     for (const view of ["routing", "usage"]) {
-      await page.locator(`#nav [data-view="${view}"]`).click();
-      await expect(page.locator(`#nav [data-view="${view}"]`)).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      const tab = page.locator(`#nav [data-view="${view}"]`);
+      if (await tab.isVisible()) {
+        await tab.click();
+      } else {
+        await page.getByRole("button", { name: "More pages" }).click({ timeout: 10_000 });
+        const name = view === "routing" ? "Routing" : "Usage";
+        await page
+          .getByText(name, { exact: true })
+          .filter({ visible: true })
+          .click({ timeout: 10_000 });
+      }
+      await expect(page.locator(`#view-${view}`)).toBeVisible();
+      await expect(tab).toHaveAttribute("aria-current", "page");
     }
     await page.locator("#prefs").click();
     await expect(page.locator("#view-settings")).toBeVisible();

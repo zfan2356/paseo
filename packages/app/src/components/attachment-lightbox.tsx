@@ -5,7 +5,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import type { AttachmentMetadata } from "@/attachments/types";
 import {
@@ -13,6 +13,7 @@ import {
   useAttachmentPreviewUrl,
 } from "@/attachments/use-attachment-preview-url";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { isWeb } from "@/constants/platform";
 import { SPACING } from "@/styles/theme";
 import { WindowChromeRootRegion } from "@/utils/desktop-window";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
@@ -66,7 +67,7 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
     },
     [onClose],
   );
-  const setOverlayScope = useOverlayRegistration({
+  const overlayHandle = useOverlayRegistration({
     keys: ["Escape"],
     active: open,
     layer: modalLayer,
@@ -98,9 +99,15 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
             where the image was opened (inside a sheet tab, the bottom one is already spent). */}
         <WindowSafeArea>
           <WindowChromeRootRegion corners="both">
-            <View dataSet={MATERIAL_SLOTS.fullscreen} ref={setOverlayScope} style={styles.root}>
+            <View
+              dataSet={MATERIAL_SLOTS.fullscreen}
+              ref={overlayHandle.ref}
+              tabIndex={isWeb ? -1 : undefined}
+              style={styles.root}
+            >
               <Pressable
                 testID="attachment-lightbox-backdrop"
+                tabIndex={isWeb ? -1 : undefined}
                 accessibilityRole="button"
                 accessibilityLabel={t("message.attachments.dismissImage")}
                 onPress={onClose}

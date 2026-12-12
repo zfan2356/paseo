@@ -24,6 +24,9 @@ refresh. The revised contract is:
 - Closing hides the view. It does not destroy history or interrupt in-flight work.
 - Refreshing displays history again, never automatically creating a conversation.
 - Transient reconnects reattach the selected conversation by its original ID.
+- Reattachment keeps the same editor, focus, unsent text and active input method
+  composition. A failure offers a retry above the conversation. The draft stays
+  bound to the original ID even if a host returns a different one.
 - Deleting a parent clears its provider-subagent reconnect tracking without affecting
   other parents or hosts, so reconnecting cannot restore removed child state.
 - Agent detail lookups retain Side Chats in the detail cache, just like timeline
@@ -130,6 +133,13 @@ Client generations prevent late open responses from replacing newer selections.
 Late responses for the same selected ID must not detach its current subscription.
 Failed resumes retain that ID; retries never create a replacement implicitly.
 
+The host advertises `sideChatQueue` in the existing per-agent capability map
+for saved Side Chats. The composer waits for reattachment before subscribing
+to the queue. The daemon checks the connection and parent binding for reads,
+withdrawals and promotions. Closing or replacing the attachment cuts off
+updates to its previous queue subscription. General internal agents stay
+outside the public queue API, and older hosts keep the ordinary send controls.
+
 The server verifies ownership before and after event subscription and buffers
 replay events until verification succeeds. Repeated attaches replace old
 subscriptions. Client disconnect unsubscribes without closing side runtimes.
@@ -200,7 +210,8 @@ npx playwright test e2e/browser/side-chat-history.real.spec.ts --project=real-pr
 Use test-only Node 22+ for the browser harness. Real-provider credentials belong
 in a private E2E home outside the repository, never in fixtures or committed config.
 The browser regression covers history-first entry, selection, close/reopen,
-refresh, continued native context, and explicit-only creation of another chat.
+refresh, continued native context, explicit-only creation of another chat and
+Chinese IME composition across a forced WebSocket reconnect.
 
 ## October 23 upstream integration
 

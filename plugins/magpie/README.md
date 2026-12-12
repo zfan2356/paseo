@@ -93,6 +93,14 @@ in the surface and the next request reconnects.
 Only two-member routes ordered as `codex/<model>, ichat/<model>` or
 `claude/<model>, ichat/<model>` are editable here. Other routes remain visible.
 Auto uses order routing; selecting an explicit source requires it to be ready.
+
+For `auto/<model>`, composer shortcuts require an exact match on the host's
+public group `ref`. For `group/<id>`, they match the exact group ID, including
+on hosts that omit `ref`. Both require an editable group whose first member
+belongs to the agent's provider. An unmatched reference hides both shortcuts.
+The controls use the original group ID, so a source change applies to all
+sessions using that group. Bare model names keep their existing behavior.
+
 Ultra fast requires an explicit personal Codex capability and the optional
 `server/personal-speed.middleware.js`, from the legacy deployment. Official installations without an enabled middleware show this control as unavailable. An existing middleware installation and its options are retained; migrate its path separately if needed.
 It does not promote an ichat fallback to the personal subscription tier.

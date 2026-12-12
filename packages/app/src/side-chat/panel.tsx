@@ -3,7 +3,8 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { MessageCircleQuestionMark, X } from "lucide-react-native";
+import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
+import X from "lucide-react-native/icons/x";
 
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsCompactFormFactor } from "@/constants/layout";

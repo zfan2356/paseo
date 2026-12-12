@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { MATERIAL_SLOTS } from "@/fork/materials/slots";
 import { View, Text } from "react-native";
 import { useTranslation } from "react-i18next";
-import { ArchiveRestore } from "lucide-react-native";
+import ArchiveRestore from "lucide-react-native/icons/archive-restore";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
-import { FOOTER_HEIGHT } from "@/constants/layout";
+import { FOOTER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
 import { useToast } from "@/contexts/toast-context";
 import { useUnarchiveAgent } from "@/hooks/use-unarchive-agent";
 import { KeyboardTranslateView } from "@/keyboard/shift";
@@ -83,6 +83,7 @@ export function ArchivedAgentCallout({
   isWorkspaceRestoring = false,
 }: ArchivedAgentCalloutProps) {
   const { t } = useTranslation();
+  const isCompact = useIsCompactFormFactor();
   const targetKey = `${serverId}:${agentId}`;
   const toast = useToast();
   const { unarchive, isUnarchiving, canUnarchive } = useUnarchiveAgent({ serverId, agentId });
@@ -140,7 +141,7 @@ export function ArchivedAgentCallout({
           <View style={styles.calloutStack}>
             <View
               dataSet={MATERIAL_SLOTS.callout}
-              style={styles.callout}
+              style={[styles.callout, isCompact ? styles.calloutCompact : styles.calloutWide]}
               testID={isShowingUnarchiving ? "agent-unarchiving-callout" : "agent-archived-callout"}
             >
               <ArchivedCalloutRow
@@ -182,16 +183,16 @@ const styles = StyleSheet.create((theme: Theme) => ({
   callout: {
     backgroundColor: theme.colors.surface1,
     borderWidth: theme.borderWidth[1],
-    borderColor: theme.colors.borderAccent,
+    borderColor: theme.colors.border,
     borderRadius: theme.borderRadius["2xl"],
-    paddingVertical: {
-      xs: theme.spacing[3],
-      md: theme.spacing[4],
-    },
-    paddingHorizontal: {
-      xs: theme.spacing[4],
-      md: theme.spacing[6],
-    },
+  },
+  calloutCompact: {
+    paddingVertical: theme.spacing[3],
+    paddingHorizontal: theme.spacing[4],
+  },
+  calloutWide: {
+    paddingVertical: theme.spacing[4],
+    paddingHorizontal: theme.spacing[6],
   },
   calloutRow: {
     minHeight: CONTROL_HEIGHTS.md,

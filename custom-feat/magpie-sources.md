@@ -80,6 +80,12 @@ private agents or require a desktop bridge. Native sheets and desktop menus use
 the host's normal pill presentation. Each mount removes its buttons and polling
 on disposal. Old clients retain their native controls behind one capability gate.
 
+For `auto/<model>`, the plugin matches the public `ref` from the host's group
+catalog. For `group/<id>`, it matches the group ID. Both paths require a
+controllable pair for the active provider. An older catalog without public
+references hides the Auto controls. The plugin sends the matched ID to Magpie
+so two groups using the same underlying model keep separate settings.
+
 `skills/deploy-magpie/scripts/magpie-start.py` accepts a private host-local
 `~/.config/magpie/runtime.json` with an absolute existing `codexHome`. This overrides
 CODEX_HOME only for Magpie; subscription credentials stay in their original home.

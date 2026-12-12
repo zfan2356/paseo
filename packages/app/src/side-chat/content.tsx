@@ -34,7 +34,8 @@ export function SideChatContent({
   const viewerId = useId();
   useViewedAgent({ sourceId: `side-chat:${viewerId}`, serverId, agentId: visibleSideAgentId });
   const back = useCallback(() => showSideChatHistory(key), [key]);
-  const retrySideAgentId = panel?.status === "error" ? panel.sideAgentId : undefined;
+  const retrySideAgentId =
+    panel?.status === "error" || panel?.status === "ready" ? panel.sideAgentId : undefined;
   const retry = useCallback(() => {
     if (!client || !retrySideAgentId) return;
     void openSideChatPanel({ key, serverId, parentAgentId, sideAgentId: retrySideAgentId, client });
@@ -43,6 +44,11 @@ export function SideChatContent({
   if (!panel || panel.status === "history") {
     return <SideChatHistory key={key} serverId={serverId} parentAgentId={parentAgentId} />;
   }
+  const retryButton = retrySideAgentId ? (
+    <Button size="sm" variant="secondary" disabled={!client || !isConnected} onPress={retry}>
+      {t("common.actions.retry")}
+    </Button>
+  ) : null;
   let content: ReactNode;
   if (panel.status === "ready") {
     content = renderAgent(panel.sideAgentId);
@@ -58,11 +64,7 @@ export function SideChatContent({
         <Text style={styles.errorText} selectable>
           {panel.error}
         </Text>
-        {retrySideAgentId ? (
-          <Button size="sm" variant="secondary" disabled={!client || !isConnected} onPress={retry}>
-            {t("common.actions.retry")}
-          </Button>
-        ) : null}
+        {retryButton}
       </View>
     );
   }
@@ -72,6 +74,19 @@ export function SideChatContent({
         <Button size="sm" variant="ghost" onPress={back} testID="side-chat-back">
           {t("agentPanel.sideChat.backToHistory")}
         </Button>
+        {panel.status === "ready" && panel.reconnect?.status === "pending" ? (
+          <View testID="side-chat-reconnecting">
+            <ThemedLoadingSpinner size="small" uniProps={mutedColorMapping} />
+          </View>
+        ) : null}
+        {panel.status === "ready" && panel.reconnect?.status === "error" ? (
+          <View style={styles.reconnectError} testID="side-chat-reconnect-error">
+            <Text style={styles.errorText} selectable>
+              {panel.reconnect.error}
+            </Text>
+            {retryButton}
+          </View>
+        ) : null}
       </View>
       {content}
     </View>
@@ -81,11 +96,15 @@ export function SideChatContent({
 const styles = StyleSheet.create((theme) => ({
   container: { flex: 1, minHeight: 0 },
   toolbar: {
-    alignItems: "flex-start",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing[2],
+    alignItems: "center",
     padding: theme.spacing[2],
     borderBottomWidth: theme.borderWidth[1],
     borderBottomColor: theme.colors.border,
   },
+  reconnectError: { flexShrink: 1, alignItems: "flex-start", gap: theme.spacing[2] },
   stateContent: {
     flex: 1,
     alignItems: "center",

@@ -215,7 +215,7 @@ export function compareWorkspaceStructureItems(
 }
 
 export function workspaceSortTime(
-  workspace: { createdAt?: Date | null; lastUserMessageAt?: Date | null },
+  workspace: Partial<Pick<WorkspaceDescriptor, "createdAt" | "lastUserMessageAt">>,
   sort: WorkspaceSort | undefined,
 ): number {
   if (!sort) return 0;

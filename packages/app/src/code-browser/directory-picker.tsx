@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { skipToken } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowUp, Folder } from "lucide-react-native";
+import ArrowUp from "lucide-react-native/icons/arrow-up";
+import Folder from "lucide-react-native/icons/folder";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { parentDirectory, pathBaseName } from "@/add-project-flow/options";

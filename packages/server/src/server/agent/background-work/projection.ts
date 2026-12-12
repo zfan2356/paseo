@@ -1,5 +1,7 @@
+import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
 import {
   AgentSnapshotPayloadSchema,
+  type AgentBackgroundWorkSummary,
   type AgentSnapshotPayload,
   type CreationSnapshot,
   type SessionOutboundMessage,
@@ -8,7 +10,7 @@ import {
 interface Options {
   external: boolean;
   canStop: boolean;
-  nativeSummary(agentId: string): { count: number } | undefined;
+  nativeSummary(agentId: string): AgentBackgroundWorkSummary | undefined;
 }
 
 type AgentProjection = <T extends AgentSnapshotPayload | null | undefined>(value: T) => T;
@@ -33,7 +35,11 @@ export function projectBackgroundWork(
   if (options.external) return message;
   const agent: AgentProjection = (value) => {
     if (!value) return value;
-    return { ...value, backgroundWork: options.nativeSummary(value.id) };
+    const backgroundWork = options.nativeSummary(value.id);
+    if (value.waitingOn === undefined) return { ...value, backgroundWork };
+    // Keep awaited agents in the count when the client cannot see external monitors.
+    const awaited = Math.max(0, value.waitingOn - countedBackgroundWork(value.backgroundWork));
+    return { ...value, backgroundWork, waitingOn: awaited + countedBackgroundWork(backgroundWork) };
   };
   return projectLegacySnapshots(message, agent);
 }

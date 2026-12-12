@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import { buildStatusGroups } from "@/hooks/sidebar-status-view-model";
+import { sortUngroupedWorkspaces } from "@/hooks/sidebar-ungrouped-view-model";
 import {
   splitPinnedSidebarGroups,
   type PinnedSidebarGroups,
@@ -20,6 +21,7 @@ import {
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
+import { resolveUngroupedSortForHosts, type SidebarSort } from "./sidebar-sort";
 import { executionDirectoryLabel } from "@/session-navigation/model";
 import { applyStoredOrdering } from "@/hooks/sidebar-workspaces-view-model";
 import {
@@ -39,12 +41,15 @@ export function orderSidebarWorktreeGroups(
     if (!project.workspaces.some((workspace) => workspace.projectViewKey !== project.viewKey))
       return project;
     const sorted = project.workspaces
-      .map((workspace) => ({
-        workspace,
-        workspaceKey: workspace.workspaceKey,
-        workspaceName: entries.get(workspace.workspaceKey)?.name ?? workspace.name,
-        sortTime: workspaceSortTime(entries.get(workspace.workspaceKey) ?? {}, sort),
-      }))
+      .map((workspace) => {
+        const entry = entries.get(workspace.workspaceKey);
+        return {
+          workspace,
+          workspaceKey: workspace.workspaceKey,
+          workspaceName: entry?.name ?? workspace.name,
+          sortTime: entry ? workspaceSortTime(entry, sort) : 0,
+        };
+      })
       .sort(sort ? compareWorkspaceTimes : compareWorkspaceStructureItems)
       .map(({ workspace }) => workspace);
     const workspaces =
@@ -67,35 +72,48 @@ export function sidebarCheckoutIdentityKey(serverId: string, directory: string):
   return JSON.stringify([serverId, directory]);
 }
 
+function resolveMainCheckout(
+  project: SidebarProjectEntry,
+  checkouts: ReadonlyMap<string, SidebarCheckoutIdentity>,
+) {
+  const host = project.hosts.length === 1 ? project.hosts[0] : undefined;
+  if (!host) return { mainRoot: null, checkoutKey: null };
+  const checkout = checkouts.get(sidebarCheckoutIdentityKey(host.serverId, host.iconWorkingDir));
+  // A repository subdirectory remains an independent project.
+  if (!checkout?.isGit || checkout.repoRoot !== host.iconWorkingDir) {
+    return { mainRoot: null, checkoutKey: null };
+  }
+  const mainRoot = checkout.mainRepoRoot ?? checkout.repoRoot;
+  return {
+    mainRoot,
+    checkoutKey: mainRoot ? sidebarCheckoutIdentityKey(host.serverId, mainRoot) : null,
+  };
+}
+
 export function groupSidebarWorktrees(
   projects: SidebarProjectEntry[],
   checkouts: ReadonlyMap<string, SidebarCheckoutIdentity>,
 ): SidebarProjectEntry[] {
   const groups = new Map<string, SidebarProjectEntry>();
-  const paths = projects.flatMap((project) => project.hosts.map((host) => host.iconWorkingDir));
+  const paths: string[] = [];
+  const byCheckout = new Map<string, SidebarProjectEntry>();
   for (const project of projects) {
-    const host = project.hosts.length === 1 ? project.hosts[0] : undefined;
-    const checkout = host
-      ? checkouts.get(sidebarCheckoutIdentityKey(host.serverId, host.iconWorkingDir))
-      : undefined;
-    // A repository subdirectory is an independent project, not a linked worktree.
-    const mainRoot =
-      checkout?.isGit && checkout.repoRoot === host?.iconWorkingDir
-        ? (checkout.mainRepoRoot ?? checkout.repoRoot)
-        : null;
-    const mainProject = mainRoot
-      ? projects.find((candidate) =>
-          candidate.hosts.some(
-            (target) => target.serverId === host?.serverId && target.iconWorkingDir === mainRoot,
-          ),
-        )
-      : undefined;
-    const key =
-      mainProject?.viewKey ??
-      (mainRoot && host ? sidebarCheckoutIdentityKey(host.serverId, mainRoot) : project.viewKey);
+    for (const host of project.hosts) {
+      paths.push(host.iconWorkingDir);
+      const key = sidebarCheckoutIdentityKey(host.serverId, host.iconWorkingDir);
+      if (!byCheckout.has(key)) byCheckout.set(key, project);
+    }
+  }
+  for (const project of projects) {
+    const { mainRoot, checkoutKey } = resolveMainCheckout(project, checkouts);
+    const mainProject = checkoutKey ? byCheckout.get(checkoutKey) : undefined;
+    const key = mainProject?.viewKey ?? checkoutKey ?? project.viewKey;
     const existing = groups.get(key);
     if (existing) {
-      groups.set(key, { ...existing, workspaces: [...existing.workspaces, ...project.workspaces] });
+      groups.set(key, {
+        ...existing,
+        workspaces: [...existing.workspaces, ...project.workspaces],
+      });
       continue;
     }
     const representative = mainProject ?? project;
@@ -109,6 +127,14 @@ export function groupSidebarWorktrees(
     });
   }
   return [...groups.values()];
+}
+
+const UNGROUPED_GROUP_KEY = "all";
+const EMPTY_WORKSPACE_GROUPS: SidebarWorkspaceGroup[] = [];
+
+export interface SidebarStructuralProjection {
+  pinnedGroups: PinnedSidebarGroups;
+  projectIconTargets: SidebarProjectIconTarget[];
 }
 
 export interface SidebarProjection {
@@ -133,18 +159,45 @@ export interface SidebarProjectionInput {
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
+  workspaceSort: SidebarSort;
+  /** False when a host predates the Created and Last prompt times. */
+  workspaceSortSupported: boolean;
   pinnedCollapsed: boolean;
+  /** The Workspaces section is folded to its header, so none of its rows are reachable. */
+  workspacesCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
   t: TFunction;
 }
 
-export function buildSidebarProjection(input: SidebarProjectionInput): SidebarProjection {
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
+export function buildSidebarStructuralProjection(input: {
+  iconProjects?: SidebarProjectEntry[];
+  projects: SidebarProjectEntry[];
+  pinnedKeys: PinnedSidebarKeys;
+  pinnedWorkspaceOrder: string[];
+}): SidebarStructuralProjection {
+  return {
+    pinnedGroups: splitPinnedSidebarGroups({
+      projects: input.projects,
+      keys: input.pinnedKeys,
+      pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+    }),
+    projectIconTargets: resolveSidebarProjectIconTargets(input.iconProjects ?? input.projects),
+  };
+}
+
+export function buildSidebarWorkspaceGroups(input: {
+  groupMode: SidebarGroupMode;
+  pinnedKeys: PinnedSidebarKeys;
+  workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
+  projectNamesByViewKey: Map<string, string>;
+  workspaceSort: SidebarSort;
+  workspaceSortSupported: boolean;
+  t: TFunction;
+}): SidebarWorkspaceGroup[] {
+  if (input.groupMode === "project") {
+    return EMPTY_WORKSPACE_GROUPS;
+  }
   const pinnedWorkspaceKeys = new Set(input.pinnedKeys.pinnedWorkspaceKeys);
   const unpinnedWorkspaces = Array.from(input.workspaceEntriesByKey.values()).filter(
     (workspace) => !pinnedWorkspaceKeys.has(workspace.workspaceKey),
@@ -152,47 +205,111 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
   // One switch decides both what the list groups by and what the keyboard shortcuts walk, so the
   // two cannot disagree and a new grouping mode is a compile error here rather than a silent
   // fall-through to the project rows.
-  const workspaceGroups = buildWorkspaceGroups(input, unpinnedWorkspaces);
+  return buildWorkspaceGroups(input, unpinnedWorkspaces);
+}
 
+export function buildSidebarShortcutModel(input: {
+  groupMode: SidebarGroupMode;
+  pinnedGroups: PinnedSidebarGroups;
+  workspaceGroups: SidebarWorkspaceGroup[];
+  pinnedCollapsed: boolean;
+  workspacesCollapsed: boolean;
+  collapsedProjectKeys: ReadonlySet<string>;
+  collapsedWorkspaceGroupKeys: ReadonlySet<string>;
+}): SidebarShortcutModel {
   const sections: SidebarShortcutSection[] = [];
   if (!input.pinnedCollapsed) {
-    sections.push({ workspaces: pinnedGroups.pinnedChats });
+    sections.push({ workspaces: input.pinnedGroups.pinnedChats });
   }
-  if (input.groupMode === "project") {
-    sections.push(
-      ...pinnedGroups.unpinnedProjects.map((project) => ({
-        workspaces: project.workspaces,
-        collapsed: input.collapsedProjectKeys.has(project.viewKey),
-      })),
-    );
-  } else {
-    sections.push(
-      ...workspaceGroups.map((group) => ({
-        workspaces: group.rows,
-        collapsed: input.collapsedWorkspaceGroupKeys.has(group.key),
-      })),
-    );
+  // Nothing under a folded Workspaces header is on screen to walk to.
+  if (!input.workspacesCollapsed) {
+    sections.push(...workspaceSections(input, input.pinnedGroups, input.workspaceGroups));
   }
+  return buildSidebarShortcutSections({ sections });
+}
+
+export function buildSidebarProjection(input: SidebarProjectionInput): SidebarProjection {
+  const structural = buildSidebarStructuralProjection({
+    projects: input.projects,
+    pinnedKeys: input.pinnedKeys,
+    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+  });
+  const workspaceGroups = buildSidebarWorkspaceGroups(input);
+  const shortcutModel = buildSidebarShortcutModel({
+    groupMode: input.groupMode,
+    pinnedGroups: structural.pinnedGroups,
+    workspaceGroups,
+    pinnedCollapsed: input.pinnedCollapsed,
+    workspacesCollapsed: input.workspacesCollapsed,
+    collapsedProjectKeys: input.collapsedProjectKeys,
+    collapsedWorkspaceGroupKeys: input.collapsedWorkspaceGroupKeys,
+  });
 
   return {
-    pinnedGroups,
+    pinnedGroups: structural.pinnedGroups,
     workspaceGroups,
-    projectIconTargets: resolveSidebarProjectIconTargets(input.projects),
-    shortcutModel: buildSidebarShortcutSections({ sections }),
+    projectIconTargets: structural.projectIconTargets,
+    shortcutModel,
   };
 }
 
-/** Project mode keeps its project headers and groups nothing; status mode groups the rows. */
+function workspaceSections(
+  input: {
+    groupMode: SidebarGroupMode;
+    collapsedProjectKeys: ReadonlySet<string>;
+    collapsedWorkspaceGroupKeys: ReadonlySet<string>;
+  },
+  pinnedGroups: PinnedSidebarGroups,
+  workspaceGroups: SidebarWorkspaceGroup[],
+): SidebarShortcutSection[] {
+  if (input.groupMode === "project") {
+    return pinnedGroups.unpinnedProjects.map((project) => ({
+      workspaces: project.workspaces,
+      collapsed: input.collapsedProjectKeys.has(project.viewKey),
+    }));
+  }
+  return workspaceGroups.map((group) => ({
+    workspaces: group.rows,
+    // A headerless group has no control to collapse it.
+    collapsed: group.leading !== null && input.collapsedWorkspaceGroupKeys.has(group.key),
+  }));
+}
+
+/**
+ * Project mode keeps its project headers and groups nothing; status mode groups the rows; no
+ * grouping puts every row in one group that has no header.
+ */
 function buildWorkspaceGroups(
-  input: SidebarProjectionInput,
+  input: {
+    groupMode: SidebarGroupMode;
+    projectNamesByViewKey: Map<string, string>;
+    workspaceSort: SidebarSort;
+    workspaceSortSupported: boolean;
+    t: TFunction;
+  },
   unpinnedWorkspaces: SidebarWorkspaceEntry[],
 ): SidebarWorkspaceGroup[] {
   switch (input.groupMode) {
     case "project":
-      return [];
+      return EMPTY_WORKSPACE_GROUPS;
     case "status":
       return statusWorkspaceGroups(
         buildStatusGroups(unpinnedWorkspaces, input.projectNamesByViewKey, input.t),
       );
+    case "none":
+      return unpinnedWorkspaces.length === 0
+        ? EMPTY_WORKSPACE_GROUPS
+        : [
+            {
+              key: UNGROUPED_GROUP_KEY,
+              label: "",
+              rows: sortUngroupedWorkspaces(
+                unpinnedWorkspaces,
+                resolveUngroupedSortForHosts(input.workspaceSort, input.workspaceSortSupported),
+                input.projectNamesByViewKey,
+              ),
+              leading: null,
+            },
+          ];
   }
 }

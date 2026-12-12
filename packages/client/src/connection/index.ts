@@ -158,6 +158,7 @@ export const DEFAULT_CLIENT_CAPABILITIES = {
   [CLIENT_CAPS.backgroundAgents]: true,
   [CLIENT_CAPS.externalBackgroundWork]: true,
   [CLIENT_CAPS.explicitEventSubscriptions]: true,
+  [CLIENT_CAPS.workspaceWaitingStatus]: true,
 } satisfies Record<
   Exclude<ClientCapability, typeof CLIENT_CAPS.browserHost | typeof CLIENT_CAPS.frameCodecs>,
   true

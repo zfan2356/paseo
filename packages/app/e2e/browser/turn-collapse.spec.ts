@@ -15,7 +15,7 @@ import { approveClientPluginsInUi } from "../support/helpers/plugin-execution-ap
 import { withDirectoryPlugin } from "../support/helpers/plugin-timeline";
 import { createWsTextFrameDecoder } from "../support/helpers/ws-frames";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
-import { getE2EDaemonPort } from "../support/helpers/daemon-port";
+import { getE2EDaemonPort, getE2EMcpRequestInit } from "../support/helpers/daemon-port";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -340,6 +340,7 @@ async function callPaseoToolAs(
   await mcp.connect(
     new StreamableHTTPClientTransport(
       new URL(`http://127.0.0.1:${getE2EDaemonPort()}/mcp/agents?callerAgentId=${callerAgentId}`),
+      { requestInit: getE2EMcpRequestInit() },
     ),
   );
   try {
@@ -402,8 +403,24 @@ test("a delegated child reports each turn end as a compact tool call until its o
     await expect(page.getByText(/<agent-response>/)).toHaveCount(0);
     await finished.last().scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("child-notices.png") });
-    // Notification events stay on the daemon: clients get only plain tool calls.
-    expect(frames.filter((frame) => frame.includes('"agentMessage"'))).toEqual([]);
+    // A successful completion keeps its sender for grouping with an adjacent report.
+    const completions = childNoticeFrames().flatMap((frame) => {
+      const { message } = JSON.parse(frame);
+      const item = message?.payload?.event?.item;
+      return message?.type === "agent_stream" && item?.detail?.label === "Child" ? [item] : [];
+    });
+    expect(completions.length).toBeGreaterThanOrEqual(2);
+    for (const item of completions) {
+      expect(item).toMatchObject({
+        type: "tool_call",
+        name: "agent_finished",
+        agentMessage: {
+          event: "finished",
+          sender: { id: childId, title: "Child" },
+          text: item.detail.text,
+        },
+      });
+    }
     expect(childNoticeFrames().some((frame) => frame.includes('"name":"agent_finished"'))).toBe(
       true,
     );
@@ -836,7 +853,7 @@ test("a scheduled heartbeat opens a separate turn without reopening the previous
   });
   const schedules = agent.client as unknown as Pick<
     DaemonClient,
-    "scheduleCreate" | "scheduleRunOnce" | "scheduleDelete" | "scheduleList"
+    "scheduleCreate" | "scheduleRunOnce" | "scheduleDelete"
   >;
   let scheduleId: string | undefined;
   try {
@@ -860,8 +877,8 @@ test("a scheduled heartbeat opens a separate turn without reopening the previous
     expect(created.error).toBeNull();
     scheduleId = created.schedule!.id;
     const running = page.getByTestId("workspace-status-indicator-running");
-    const tasks = page.getByRole("button", { name: "1 background task", exact: true });
-    await expect(tasks).toBeVisible();
+    const heartbeats = page.getByTestId("agent-heartbeats");
+    await expect(heartbeats).toContainText("1 heartbeat");
     await expect(running).toHaveCount(0);
 
     const [fired] = await Promise.all([
@@ -884,15 +901,7 @@ test("a scheduled heartbeat opens a separate turn without reopening the previous
     await expect(page.getByRole("button", { name: /^Worked for/ })).toHaveCount(2);
     await expect(running).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Stop agent", exact: true })).toHaveCount(0);
-    await tasks.click();
-    const panel = page.getByTestId("background-work-panel");
-    await expect(panel).toContainText("Heartbeat");
-    await panel.getByRole("button", { name: "Stop Check the completed work" }).click();
-    await expect(tasks).toHaveCount(0);
-    await expect(running).toHaveCount(0);
-    const remaining = await schedules.scheduleList();
-    expect(remaining.error).toBeNull();
-    expect(remaining.schedules.map((schedule) => schedule.id)).not.toContain(scheduleId);
+    await expect(heartbeats).toContainText("1 heartbeat");
   } finally {
     if (scheduleId) await schedules.scheduleDelete({ id: scheduleId });
     await agent.cleanup();

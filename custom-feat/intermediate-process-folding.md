@@ -40,8 +40,10 @@ the folded result feeds the history window and render layout. Plugin-owned
 timeline items therefore keep their transforms instead of bypassing them.
 
 Collapse process is an explicit chat display mode and the fork default. Full
-now means unfolded chat. The old Full/Detailed choice migrates once to process
-folding; a later explicit Full choice survives reloads and unrelated saves.
+now means unfolded chat. Only the storage reader migrates the old, unversioned
+Full/Detailed preference to process folding. In-memory settings already use the
+current meaning, so a later explicit Full choice survives rendering, reloads
+and unrelated saves.
 The upstream engine owns canonical turn boundaries, search-to-host mapping,
 reading-position replacements and virtualized rows in every collapse mode.
 Opening a process exposes ordinary rows rather than a second nested list.

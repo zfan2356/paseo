@@ -1,4 +1,3 @@
-import { openDirectoryResources } from "./workspace-ui";
 import { expect, type Page } from "@playwright/test";
 import { getServerId } from "./server-id";
 import { projectEquivalenceViewKey } from "./project-view-key";
@@ -42,7 +41,6 @@ async function expectContextMenuAtPointer(
 }
 
 export async function openWorkspaceContextMenu(page: Page, workspaceId: string): Promise<void> {
-  await openDirectoryResources(page);
   const workspaceKey = `${getServerId()}:${workspaceId}`;
   const menuTestID = `sidebar-workspace-context-menu-${workspaceKey}`;
   const anchor = await openContextMenuAtRowPoint(
@@ -54,7 +52,6 @@ export async function openWorkspaceContextMenu(page: Page, workspaceId: string):
 }
 
 export async function showWorkspaceHoverCard(page: Page, workspaceId: string): Promise<void> {
-  await openDirectoryResources(page);
   const workspaceKey = `${getServerId()}:${workspaceId}`;
   await page.getByTestId(`sidebar-workspace-row-${workspaceKey}`).hover();
   await expect(page.getByTestId("workspace-hover-card")).toBeVisible();
@@ -70,7 +67,6 @@ export async function focusWorkspaceRowWithKeyboard(
   page: Page,
   workspaceId: string,
 ): Promise<void> {
-  await openDirectoryResources(page);
   const row = page.getByTestId(`sidebar-workspace-row-${getServerId()}:${workspaceId}`);
   await row.focus();
   await page.keyboard.press("Shift+Tab");
@@ -79,7 +75,6 @@ export async function focusWorkspaceRowWithKeyboard(
 }
 
 export async function scrollWorkspaceList(page: Page): Promise<void> {
-  await openDirectoryResources(page);
   const list = page.getByTestId("sidebar-project-workspace-list-scroll");
   const before = await list.evaluate((element) => element.scrollTop);
   await list.evaluate((element) =>
@@ -167,7 +162,6 @@ export async function expectWorkspaceContextMenuActions(
 }
 
 export async function openProjectContextMenu(page: Page, projectViewKey: string): Promise<void> {
-  await openDirectoryResources(page);
   const menuTestID = `sidebar-project-context-menu-${projectViewKey}`;
   const anchor = await openContextMenuAtRowPoint(
     page,
@@ -191,7 +185,6 @@ export async function expectProjectContextMenuActions(
 }
 
 export async function selectWorkspaceInSidebar(page: Page, workspaceId: string): Promise<void> {
-  await openDirectoryResources(page);
   const row = page.getByTestId(`sidebar-workspace-row-${getServerId()}:${workspaceId}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.click();
@@ -222,7 +215,6 @@ export async function openWorkspaceSidebarKebab(page: Page, workspaceId: string)
 }
 
 export async function expectWorkspaceListed(page: Page, name: string): Promise<void> {
-  await openDirectoryResources(page);
   await expect(
     page.locator('[data-testid^="sidebar-workspace-row-"]').filter({ hasText: name }).first(),
   ).toBeVisible({ timeout: 30_000 });
@@ -268,11 +260,9 @@ export async function expectWorkspaceAbsentFromSidebar(
 // row. Every caller has to walk the same path, so it lives here: when the menu's shape moves
 // again, this is the only place that has to follow.
 export async function openSidebarDisplayPage(page: Page, branchTestID: string): Promise<void> {
-  await openDirectoryResources(page);
-  await page
-    .getByTestId("workspace-resource-list")
-    .getByTestId("sidebar-display-preferences-menu")
-    .click();
+  const resources = page.getByTestId("workspace-resource-list");
+  const owner = (await resources.isVisible()) ? resources : page;
+  await owner.getByTestId("sidebar-display-preferences-menu").click();
   await page.getByTestId(branchTestID).click();
 }
 
@@ -302,6 +292,38 @@ export async function selectSidebarStatusGrouping(page: Page): Promise<void> {
   await page.getByTestId("sidebar-grouping-status").click();
 }
 
+export type SidebarGrouping = "project" | "status" | "none";
+export type SidebarSortChoice = "manual" | "created" | "lastPrompt" | "status" | "statusChange";
+
+export async function selectSidebarGrouping(page: Page, grouping: SidebarGrouping): Promise<void> {
+  await openSidebarDisplayPage(page, "sidebar-display-grouping");
+  await page.getByTestId(`sidebar-grouping-${grouping}`).click();
+}
+
+export async function selectSidebarSort(page: Page, sort: SidebarSortChoice): Promise<void> {
+  await openSidebarDisplayPage(page, "sidebar-display-sort");
+  await page.getByTestId(`sidebar-sort-${sort}`).click();
+}
+
+/** The sorts the Sort page offers, in the order it lists them. */
+export async function listOfferedSidebarSorts(page: Page): Promise<string[]> {
+  await openSidebarDisplayPage(page, "sidebar-display-sort");
+  const ids = await page
+    .locator('[data-testid^="sidebar-sort-"]')
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
+  await closeSidebarDisplayPreferences(page);
+  return ids.map((id) => (id ?? "").replace("sidebar-sort-", ""));
+}
+
+/** What the Sort row on the menu's first page currently reads, or null when there is no row. */
+export async function readSidebarSortValue(page: Page): Promise<string | null> {
+  await page.getByTestId("sidebar-display-preferences-menu").click();
+  const row = page.getByTestId("sidebar-display-sort");
+  const text = (await row.count()) === 0 ? null : await row.innerText();
+  await closeSidebarDisplayPreferences(page);
+  return text;
+}
+
 export async function openMobileAgentSidebar(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Open menu" }).click();
 }
@@ -315,11 +337,16 @@ export async function closeMobileAgentSidebar(page: Page): Promise<void> {
 // The mobile sidebar panel animates via translateX. Waiting for its header to be fully visible
 // prevents a close click from targeting a button while the panel is still moving.
 export async function expectMobileAgentSidebarVisible(page: Page): Promise<void> {
-  await expect(page.getByTestId("sidebar-sessions")).toBeInViewport({ ratio: 1, timeout: 5_000 });
+  await expect(page.getByTestId("sidebar-search")).toBeInViewport({ ratio: 1, timeout: 5_000 });
 }
 
+/**
+ * Closed, not closing: the overlay hides once the panel has slid all the way out. A control near
+ * the panel's leading edge leaves the viewport early in the slide, while the panel still holds the
+ * screen's gestures.
+ */
 export async function expectMobileAgentSidebarHidden(page: Page): Promise<void> {
-  await expect(page.getByTestId("sidebar-sessions")).not.toBeInViewport({ timeout: 5_000 });
+  await expect(page.getByTestId("sidebar-search")).toBeHidden({ timeout: 5_000 });
 }
 
 /** Opens navigation without moving focus to the header, including over a fullscreen editor. */

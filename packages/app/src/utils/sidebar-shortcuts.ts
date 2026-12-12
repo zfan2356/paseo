@@ -99,7 +99,7 @@ export function getRelativeSidebarShortcutTarget(input: {
     (target) =>
       target.serverId === currentTarget.serverId &&
       target.workspaceId === currentTarget.workspaceId &&
-      (!currentTarget.agentId || target.agentId === currentTarget.agentId),
+      (!target.agentId || !currentTarget.agentId || target.agentId === currentTarget.agentId),
   );
   if (currentIndex < 0) {
     return input.targets[input.delta > 0 ? 0 : input.targets.length - 1] ?? null;

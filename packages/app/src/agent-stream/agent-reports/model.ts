@@ -1,6 +1,7 @@
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import { legacyAgentNotificationToolCall } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import {
+  getStreamItemMessageId,
   isAgentToolCallItem,
   type AgentToolCallItem,
   type StreamItem,
@@ -15,6 +16,15 @@ export interface AgentReportEntry {
 
 export interface AgentReport {
   entries: readonly AgentReportEntry[];
+}
+
+/** A virtual row can host several independently searchable source messages. */
+export function rowContainsMessage(item: StreamItem, messageId: string): boolean {
+  return (
+    getStreamItemMessageId(item) === messageId ||
+    (item.kind === "user_message" &&
+      item.agentReport?.entries.some((entry) => entry.id === messageId) === true)
+  );
 }
 
 interface ReportRows {

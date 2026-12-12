@@ -3,7 +3,6 @@ import { gotoAppShell } from "../support/helpers/app";
 import { getServerId } from "../support/helpers/server-id";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import { loadSessionMessageReaders } from "../support/helpers/new-workspace";
-import { openDirectoryResources } from "../support/helpers/workspace-ui";
 import { waitForSidebarHydration } from "../support/helpers/workspace-ui";
 import { openWorkspaceSidebarKebab } from "../support/helpers/sidebar";
 import { daemonWsRoutePattern } from "../support/helpers/daemon-port";
@@ -171,6 +170,20 @@ test.describe("Workspace labels", () => {
       // was set on is still up over the empty state and clearing it is one press away.
       await expect(page.getByTestId("sidebar-label-filter-clear")).toBeVisible();
       await page.getByTestId("sidebar-label-filter-clear").click();
+      await expect(
+        page.getByTestId(`sidebar-workspace-row-${getServerId()}:${seeded.workspaceId}`),
+      ).toBeVisible();
+
+      // Re-apply the empty filter from the still-open Labels page, close the menu, and clear from
+      // the empty-state action row.
+      await page.getByTestId("sidebar-label-filter-option-Unused").click();
+      await page.keyboard.press("Escape");
+      const clearRow = page
+        .getByTestId("sidebar-filter-empty-state")
+        .getByRole("button", { name: "Clear filters", exact: true });
+      await expect(clearRow).toBeVisible();
+      await clearRow.click();
+      await expect(page.getByTestId("sidebar-filter-empty-state")).toBeHidden();
       await expect(
         page.getByTestId(`sidebar-workspace-row-${getServerId()}:${seeded.workspaceId}`),
       ).toBeVisible();
@@ -437,7 +450,6 @@ test("workspace label pending and errors survive a same-target descriptor refres
       server.onMessage((frame) => browser.send(frame));
     });
     await gotoAppShell(page);
-    await openDirectoryResources(page);
     const row = page
       .getByTestId(`sidebar-workspace-row-${getServerId()}:${seeded.workspaceId}`)
       .first();

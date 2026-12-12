@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import invariant from "tiny-invariant";
-import { MessageCircleQuestionMark } from "lucide-react-native";
+import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
 
 import { SideChatAgentContent } from "@/panels/agent-panel";
 import { usePaneContext, usePaneFocus } from "@/panels/pane-context";

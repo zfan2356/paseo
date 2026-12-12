@@ -1,3 +1,5 @@
+import { normalizeWorkspacePath } from "@/utils/workspace-identity";
+
 export type WorkingDiffComparison = "uncommitted" | "base" | "all";
 
 export interface WorkingDiffComparisonOverride {
@@ -17,8 +19,7 @@ export interface WorkingDiffCheckoutIdentity {
 }
 
 function normalizeCwd(cwd: string): string {
-  const trimmed = cwd.trim();
-  return trimmed === "/" ? trimmed : trimmed.replace(/\/+$/, "");
+  return normalizeWorkspacePath(cwd) ?? cwd.trim();
 }
 
 export function workingDiffComparisonKey(input: WorkingDiffCheckoutIdentity): string {

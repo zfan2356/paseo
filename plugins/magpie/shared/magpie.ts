@@ -41,6 +41,7 @@ export const snapshotSchema = z.object({
   groups: z.array(
     z.object({
       id: z.string(),
+      ref: z.string().optional(),
       name: z.string(),
       routing: z.string(),
       affinity: z.string(),

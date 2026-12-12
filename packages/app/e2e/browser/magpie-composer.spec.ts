@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, expect } from "../support/fixtures";
 import { seedWorkspace } from "../support/helpers/seed-client";
-import { connectNewWorkspaceDaemonClient } from "../support/helpers/new-workspace";
+import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import { connectDaemonClient } from "../support/helpers/daemon-client-loader";
 import { openAgentRoute } from "../support/helpers/mock-agent";
+import { approveClientPluginsInUi } from "../support/helpers/plugin-execution-approval";
 import { pluginRequirements } from "../support/helpers/plugin-fixture";
 
 test.use({
@@ -27,7 +29,7 @@ test("Magpie pills use plugin RPC and remain available after reload on compact l
   test.setTimeout(120_000);
   const directory = await mkdtemp(path.join(tmpdir(), "magpie-composer-"));
   const source = path.resolve(__dirname, "../../../..", "plugins/magpie");
-  const client = await connectNewWorkspaceDaemonClient({ ownProjects: false });
+  const client = await connectDaemonClient<DaemonClient>({ clientIdPrefix: "magpie-composer" });
   const workspace = await seedWorkspace({ repoPrefix: "magpie-composer-" });
   const id = "magpie-composer-e2e";
   try {
@@ -48,16 +50,26 @@ test("Magpie pills use plugin RPC and remain available after reload on compact l
       path.join(directory, "index.server.ts"),
       `
       import { snapshotRpc, sourceRpc, ultraRpc } from "./shared/magpie";
+      function route(id, ref) {
+        return { id, ref, name: "GPT-6.1 Sol", routing: "order", affinity: "session",
+          ready: true, members: ["codex", "ichat"].map(provider => ({id: provider + "/gpt-6.1-sol", ready: true})),
+          source: "auto", controllable: true, ultraAvailable: true, ultraEnabled: false };
+      }
       const snapshot = { available: true, checkedAt: "2026-10-29", speedControlReady: true,
-        providers: [], quotas: [], signIn: null, groups: [{
-          id: "gpt-6.1-sol", name: "GPT-6.1 Sol", routing: "order", affinity: "session",
-          ready: true, members: [], source: "auto", controllable: true,
-          ultraAvailable: true, ultraEnabled: false,
-        }] };
+        providers: [], quotas: [], signIn: null, groups: [
+          route("codex-unified", "group/codex-unified"),
+          route("gpt-6.1-sol", "group/gpt-6.1-sol"),
+          route("auto-gpt-6-1-sol", "auto/gpt-6.1-sol"),
+        ] };
+      function group(id) {
+        const match = snapshot.groups.find(item => item.id === id);
+        if (!match) throw new Error("Unexpected Magpie group ID: " + id);
+        return match;
+      }
       export default function(server) {
         server.handle(snapshotRpc, () => snapshot);
-        server.handle(sourceRpc, ({source}) => { snapshot.groups[0].source=source; return snapshot; });
-        server.handle(ultraRpc, ({enabled}) => { snapshot.groups[0].ultraEnabled=enabled; return snapshot; });
+        server.handle(sourceRpc, ({groupId, source}) => { group(groupId).source = source; return snapshot; });
+        server.handle(ultraRpc, ({groupId, enabled}) => { group(groupId).ultraEnabled = enabled; return snapshot; });
         return () => {};
       }
     `,
@@ -73,6 +85,7 @@ test("Magpie pills use plugin RPC and remain available after reload on compact l
     });
     await workspace.client.waitForFinish(agent.id, 30_000);
     await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: agent.id });
+    await approveClientPluginsInUi(page, [id]);
     const sourcePill = page.getByRole("button", { name: "Magpie 账号来源", exact: true });
     await expect(sourcePill).toBeVisible();
     await sourcePill.click();
@@ -81,6 +94,19 @@ test("Magpie pills use plugin RPC and remain available after reload on compact l
     const speedPill = page.getByRole("button", { name: "Magpie 推理速度", exact: true });
     await speedPill.click();
     await page.getByText("开启 Ultra fast", { exact: true }).click();
+    await expect(speedPill).toContainText("Ultra fast");
+    await client.setAgentModel(agent.id, "auto/gpt-6.1-sol");
+    await expect(sourcePill).toContainText("个人优先");
+    await sourcePill.click();
+    await page.getByText("iChat", { exact: true }).click();
+    await expect(sourcePill).toContainText("iChat");
+    await client.setAgentModel(agent.id, "group/codex-unified");
+    await expect(sourcePill).toContainText("个人优先");
+    await client.setAgentModel(agent.id, "auto/gpt-6.3-astra");
+    await expect(sourcePill).toHaveCount(0);
+    await expect(speedPill).toHaveCount(0);
+    await client.setAgentModel(agent.id, "gpt-6.1-sol");
+    await expect(sourcePill).toContainText("个人账号");
     await expect(speedPill).toContainText("Ultra fast");
     await page.getByTestId("workspace-toggle-side-chat").click();
     await page.getByTestId("side-chat-new").click();

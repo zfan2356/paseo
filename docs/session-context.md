@@ -83,7 +83,7 @@ WorkspaceRecord（保留）
   工作区标题             ⋯
 ```
 
-无会话工作区、终端和服务也保留在列表中。右侧“工作区与终端”和 Open project 页提供同一资源入口；选择工作区打开原布局，不能创建会话或改执行 cwd。右侧目录管理遵循 [Explorer 目录目标](explorer-sidebar.md#session-directory-targets)，左侧不展开绑定目录。
+无会话工作区、终端和服务也保留在列表中。右侧文件浏览器和新建工作区页都提供“工作区与终端”入口。选择已有工作区会打开原布局，不会创建会话或改变执行目录。右侧目录管理遵循 [Explorer 目录目标](explorer-sidebar.md#session-directory-targets)，左侧不展开绑定目录。
 
 **右侧 Explorer 与内容面板：始终表明当前浏览目标。** 沿用现有 Explorer、主面板、On the side 的放置偏好与 compact sheet/overlay 宿主，不另造一种面板。宽屏文件/diff 内容可在中间或右侧现有宿主打开；窄屏导航后收起左侧覆盖层，进入对应 Explorer/内容视图，Back 返回该会话，不能意外换会话。
 

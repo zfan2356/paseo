@@ -688,7 +688,10 @@ export default function contribute(server) {
           ).length,
       )
       .toBe(1);
-    const privateItem = daemon.daemon.agentManager.listAgentBackgroundWork(internal.id)[0]!;
+    const manager = daemon.daemon.agentManager;
+    const privateItem = manager.externalBackgroundWork.list(internal.id)[0]!;
+    expect(privateItem.stopToken).toBeDefined();
+    expect(() => manager.listAgentBackgroundWork(internal.id)).toThrow("Unknown agent");
     await expect(client.listAgentBackgroundWork(internal.id)).rejects.toThrow("Unknown agent");
     await expect(client.stopAgentBackgroundWork(internal.id, privateItem)).rejects.toThrow(
       "Unknown agent",
@@ -697,11 +700,12 @@ export default function contribute(server) {
     expect(item?.external?.label).toBe("Multica fixture");
     expect((await client.listAgentBackgroundWork(b.id, { timeout: 2000 }))[0]?.id).toBe(item?.id);
     expect(await legacy.listAgentBackgroundWork(a.id, { timeout: 2000 })).toEqual([]);
-    expect((await client.fetchAgent(a.id))?.agent.backgroundWork).toEqual({
-      count: 1,
-      runningCount: 1,
+    expect(await client.fetchAgent(a.id)).toMatchObject({
+      agent: { backgroundWork: { count: 1, runningCount: 1 }, waitingOn: 1 },
     });
-    expect((await legacy.fetchAgent(a.id))?.agent.backgroundWork).toBeUndefined();
+    const legacyAgent = (await legacy.fetchAgent(a.id))!.agent;
+    expect(legacyAgent.backgroundWork).toBeUndefined();
+    expect(legacyAgent.waitingOn).toBe(0);
     const readItem = (await reader.listAgentBackgroundWork(a.id, { timeout: 2000 }))[0]!;
     expect(readItem.canStop).toBeUndefined();
     expect(readItem.stopToken).toBeUndefined();
@@ -712,6 +716,7 @@ export default function contribute(server) {
       { external: { status: "Running" } },
     ]);
     await client.stopAgentBackgroundWork(a.id, item!);
+    expect((await client.fetchAgent(a.id))?.agent.waitingOn).toBe(0);
     expect(
       (await client.listAgentBackgroundWork(a.id, { timeout: 2000 }))[0]?.external?.status,
     ).toContain("Cancelled");
@@ -732,6 +737,7 @@ export default function contribute(server) {
     const totalCounts: number[] = [];
     const observation = client.observeAgents();
     observation.subscribe({
+      snapshot: () => undefined,
       update(message) {
         if (
           message.type !== "agent_update" ||

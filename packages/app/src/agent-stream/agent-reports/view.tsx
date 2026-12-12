@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { MessageSquare } from "lucide-react-native";
+import MessageSquare from "lucide-react-native/icons/message-square";
 import { ExpandableBadge, TurnCopyButton } from "@/components/message";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { MessageSender } from "@/components/user-message";

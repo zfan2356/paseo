@@ -64,6 +64,7 @@ interface TestPaseoDaemonOptions {
   builtinPlugins?: BuiltinPluginLoader;
   lazyTerminalWorker?: boolean;
   plugins?: PaseoDaemonConfig["plugins"];
+  onLifecycleIntent?: PaseoDaemonConfig["onLifecycleIntent"];
 }
 
 export interface TestPaseoDaemon {
@@ -243,6 +244,7 @@ async function prepareTestDaemonConfig(
     pluginsEnabled: options.pluginsEnabled,
     plugins: options.plugins,
     pluginRegistryUrl: options.pluginRegistryUrl,
+    onLifecycleIntent: options.onLifecycleIntent,
   };
   return { config, paseoHomeRoot, paseoHome, staticDir, createdDirs };
 }

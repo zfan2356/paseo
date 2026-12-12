@@ -1,8 +1,9 @@
 import { MATERIAL_SLOTS } from "@/fork/materials/slots";
-import { publishComposerClearance } from "@/fork/materials/floating-layout";
+import { useComposerClearanceRef } from "@/fork/materials/floating-layout";
 export { ComposerDockBackground } from "./internal/background";
 export { ComposerFullscreenBody, ComposerFullscreenFooter } from "./internal/fullscreen";
 import { ScrollView } from "@/components/ui/scroll-view";
+import { useRetainedPanelActive } from "@/components/retained-panel";
 import {
   createContext,
   useCallback,
@@ -36,7 +37,13 @@ export function ComposerDock({
 }: ComposerDockProps) {
   const [surfaceSize, setSurfaceSize] = useState<{ width: number; height: number }>();
   const surfaceRef = useRef<View>(null);
-  const fullscreenFrame = useFullscreenSlotFrame(fullscreen, surfaceRef, surfaceSize);
+  const composerClearanceRef = useComposerClearanceRef(centered);
+  const panelActive = useRetainedPanelActive();
+  const fullscreenFrame = useFullscreenSlotFrame(
+    fullscreen && panelActive,
+    surfaceRef,
+    surfaceSize,
+  );
   const constraint = useMemo(
     () =>
       surfaceSize?.height !== undefined
@@ -75,7 +82,7 @@ export function ComposerDock({
       <View style={styles.content}>{content}</View>
       <View
         dataSet={fullscreen ? MATERIAL_SLOTS.solid : MATERIAL_SLOTS.dockComposer}
-        onLayout={publishComposerClearance}
+        ref={composerClearanceRef}
         style={composerStyle}
       >
         {composer}

@@ -1,5 +1,5 @@
 import { UnistylesRuntime } from "react-native-unistyles";
-import { updateDesktopWindowChrome } from "@/desktop/electron/window";
+import { getDesktopWindow } from "@/desktop/electron/window";
 import type { DesktopWindowChromeUpdate } from "@/desktop/host";
 
 export type DesktopThemePreference = "system" | "light" | "dark";
@@ -24,7 +24,9 @@ export function syncDesktopThemePreference(): void {
       colorScheme: UnistylesRuntime.getTheme().colorScheme,
     }),
   };
-  void updateDesktopWindowChrome(update).catch((error) => {
-    console.warn("[DesktopWindow] Failed to sync the theme preference", error);
-  });
+  void getDesktopWindow()
+    ?.updateChrome?.(update)
+    .catch((error) => {
+      console.warn("[DesktopWindow] Failed to sync the theme preference", error);
+    });
 }

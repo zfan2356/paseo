@@ -58,6 +58,23 @@ uses the actual native turn ID. Closing an observer does not cancel an outstandi
 shared approval. Conversation TUI launches use `--remote unix://...` to avoid
 creating another writer for the same thread.
 
+### Stopping a shared turn
+
+Stop sends `turn/interrupt` for the active native thread and turn. A second
+Stop after the escalation delay retries that same turn. An acknowledgement
+only confirms receipt. Paseo waits for a matching completion event before
+reporting that the turn ended. A rejection, disconnect, change of turn or
+30-second timeout fails the pending stop and leaves the shared process alone.
+A delayed retry cannot target the next turn. Only sessions that own a private
+app-server process may tear it down to force a stop.
+
+The manager checks the live foreground ID before acting on a conditional Stop.
+This also covers a desktop turn starting while Paseo is still writing the
+preceding turn to its timeline. Repeated requests share the pending stop for
+that run. A local failure after losing a shared connection cannot confirm a
+remote stop. During a queue handoff, a plain Stop pauses the follow-up before
+it acquires a turn, without interrupting the provider.
+
 ## Activation and limits
 
 - Default behavior remains an independent app-server process.
@@ -84,6 +101,7 @@ are resumable immediately; fresh threads publish persistence only at their
 first turn.
 
 ```sh
+npx vitest run packages/server/src/server/agent/providers/codex-app-server-agent.test.ts --bail=1
 npx vitest run packages/server/src/server/agent/providers/codex/shared-app-server.test.ts --bail=1
 npx vitest run packages/server/src/server/agent/providers/codex/shared-app-server.local.e2e.test.ts --bail=1 --maxWorkers=1
 npx vitest run packages/server/src/terminal/codex-fork-terminal.test.ts --bail=1

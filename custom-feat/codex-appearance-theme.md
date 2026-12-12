@@ -17,9 +17,14 @@ Claude-flavored option.
   diff, terminal and accent colors. `shared/palette.ts` is the single palette.
 - The old `codex` preference resolves to that contribution when available.
   The legacy built-in entry remains an offline/older-host fallback generated
-  from the same palette and is hidden in the picker while the plugin is present.
+  from the same palette. Settings and Command Center share the deduplication
+  rule in `packages/app/src/appearance/theme-catalog.ts`.
   Selecting the contribution uses the existing `pluginThemeId`; disconnecting
   before its catalog arrives retains the exact Codex fallback.
+- `packages/app/src/plugins/themes/palette.ts` validates the semantic overrides
+  on both live themes and saved snapshots. The catalog compares overrides as
+  well as base colors when a host reconnects, so a change to an override alone
+  refreshes the snapshot. Legacy `codex` preferences stay intact.
 - Surface palette: chat `#212121`, sidebar `#171717`, selected/elevated
   `#2f2f2f`, muted text `#9b9b9b`, accent `#52a06f`.
 - No new persistence schema or settings reset is needed. Older clients keep

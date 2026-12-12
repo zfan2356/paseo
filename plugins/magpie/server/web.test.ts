@@ -121,7 +121,7 @@ test("mobile document inlines the upstream page without publishing a management 
   const files = new Map([
     [
       "/",
-      '<html><head><script src="boot.js"></script><link rel="stylesheet" href="app.css"></head><body>Upstream UI<script src="app.js"></script></body></html>',
+      '<html><head><link rel="icon" href="favicon.svg"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><script src="boot.js"></script><link rel="stylesheet" href="app.css"></head><body>Upstream UI<script src="app.js"></script></body></html>',
     ],
     ["/boot.js", "window.bootPrefs = { web: true };"],
     ["/app.js", 'window.originalUI = "</script><p>not markup</p>";'],
@@ -147,6 +147,7 @@ test("mobile document inlines the upstream page without publishing a management 
   expect(html).toContain("body { color: green; }");
   expect(html).toContain("window.__paseoMagpieReceive");
   expect(html).toContain("connect-src data: blob:");
+  expect(html).not.toContain("<link ");
   expect(html).not.toMatch(/<script src=/);
   expect(html).not.toContain("web-key");
 });

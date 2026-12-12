@@ -5,10 +5,10 @@ import { View } from "react-native";
 import { SidebarDisplayPreferencesMenu } from "@/components/sidebar/display-preferences/menu";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PanelsTopLeft } from "lucide-react-native";
+import PanelsTopLeft from "lucide-react-native/icons/panels-top-left";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { AdaptiveModalSheet, FULL_SHEET_SNAP_POINTS } from "@/components/adaptive-modal-sheet";
-import { SidebarModelProvider, useSidebarModel } from "@/components/sidebar/sidebar-model";
+import { SidebarModelProvider, useSidebarListModel } from "@/components/sidebar/sidebar-model";
 import { SidebarWorkspaceList } from "@/components/sidebar-workspace-list";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { iconButtonChromeGlyphSize } from "@/components/ui/icon-button-chrome";
@@ -20,7 +20,11 @@ const iconProps = (theme: import("@/styles/theme").Theme) => ({
 });
 const EMPTY_SHORTCUTS = new Map<string, number>();
 
-export function WorkspaceResourcesButton() {
+export function WorkspaceResourcesButton({
+  testID = "workspace-resources-open",
+}: {
+  testID?: string;
+}) {
   const { t } = useTranslation();
   const compact = useIsCompactFormFactor();
   const [visible, setVisible] = useState(false);
@@ -32,7 +36,7 @@ export function WorkspaceResourcesButton() {
         label={t("sessionNavigation.workspaceResources")}
         compact={compact}
         onPress={open}
-        testID="workspace-resources-open"
+        testID={testID}
       >
         <ResourceIcon size={iconButtonChromeGlyphSize("small", compact)} uniProps={iconProps} />
       </ToolbarButton>
@@ -62,7 +66,8 @@ export function WorkspaceResourcesSheet({ onClose }: { onClose(): void }) {
 }
 
 function WorkspaceResourceList({ onClose }: { onClose(): void }) {
-  const model = useSidebarModel();
+  const model = useSidebarListModel();
+  const compact = useIsCompactFormFactor();
   const openProject = useOpenAddProject();
   const addProject = useCallback(() => openProject(), [openProject]);
   const importSession = useImportSession();
@@ -72,9 +77,11 @@ function WorkspaceResourceList({ onClose }: { onClose(): void }) {
   }, [onClose]);
   return (
     <View style={styles.fill} testID="workspace-resource-list">
-      <View style={styles.preferences}>
-        <SidebarDisplayPreferencesMenu />
-      </View>
+      {compact ? (
+        <View style={styles.preferences}>
+          <SidebarDisplayPreferencesMenu />
+        </View>
+      ) : null}
       <SidebarWorkspaceList
         collapsedProjectKeys={model.collapsedProjectKeys}
         onToggleProjectCollapsed={model.toggleProjectCollapsed}
@@ -86,6 +93,7 @@ function WorkspaceResourceList({ onClose }: { onClose(): void }) {
         projects={model.projects}
         hasProjectsBeforeFilter={model.hasProjectsBeforeFilter}
         hasActiveProjectFilter={model.resolvedProjectFilters.length > 0}
+        entriesStore={model.entriesStore}
         workspaceEntriesByKey={model.workspaceEntriesByKey}
         onWorkspacePress={openWorkspace}
         onAddProject={addProject}

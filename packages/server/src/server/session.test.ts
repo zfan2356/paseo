@@ -545,8 +545,11 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
     paseoHome: options.paseoHome ?? "/tmp/paseo-home",
     agentManager: asAgentManager({
       listAgents: vi.fn(() => []),
+      listProviderAvailability: vi.fn(async () => []),
+      invalidateProviderAvailability: vi.fn(),
       listProviderSubagentActivity: vi.fn(() => []),
       getAgentBackgroundWorkSummary: () => undefined,
+      getAgentWaitingOn: () => 0,
       subscribe: vi.fn(() => () => {}),
       ...options.agentManager,
     }),
@@ -728,6 +731,122 @@ test("side chat reconnect replaces subscriptions without closing the conversatio
   expect(closeSideChat).not.toHaveBeenCalled();
 });
 
+test("a side chat queue is private to the connection that opened it and expires on close", async () => {
+  const messages: SessionOutboundMessage[] = [];
+  const owner = {};
+  const other = {};
+  const parentId = "parent-agent";
+  const id = "side-agent";
+  const record = createStoredAgentRecord({
+    id,
+    cwd: "/tmp/repo",
+    internal: true,
+    labels: { "paseo.sideChat.parentAgentId": parentId },
+  });
+  const agentMessages = createAgentMessageDelivery({
+    store: createMemoryAgentMessageQueueStore(),
+    isRunning: () => true,
+    dispatch: async () => "turn_started",
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const agentQueue = createAgentQueueBackend({ agentMessages });
+  const session = createSessionForTest({
+    messages,
+    agentMessages,
+    agentQueue,
+    agentManager: {
+      openSideChat: async () => ({ id }),
+      getAgent: () => ({ id, internal: true }),
+      isSideChatOpen: (parent: string, side: string) => parent === parentId && side === id,
+    },
+    agentStorage: { get: async () => record },
+  });
+  session.updateClientCapabilities({ owned_subscriptions: true }, owner);
+  session.updateClientCapabilities({ owned_subscriptions: true }, other);
+  const sync = async (source: object) => {
+    messages.length = 0;
+    await session.handleMessage(
+      {
+        type: "agent.queue.sync.request",
+        requestId: "sync",
+        args: { agentId: id },
+        subscribe: {},
+      },
+      source,
+    );
+    return findByType(messages, "agent.queue.sync.response")?.payload;
+  };
+  const attach = (operation: "open" | "close") =>
+    session.handleMessage(
+      {
+        type: "agent.side_question.ask.request",
+        agentId: parentId,
+        sideAgentId: id,
+        operation,
+        question: "",
+        requestId: operation,
+      },
+      owner,
+    );
+  const enqueue = (messageId: string) =>
+    agentMessages.enqueue({
+      recipientId: id,
+      messageId,
+      text: "Side draft",
+      activeTurnBehavior: "queue",
+    });
+  const withdraw = async (source: object) => {
+    messages.length = 0;
+    await session.handleMessage(
+      {
+        type: "agent.queue.withdraw.request",
+        requestId: "withdraw",
+        agentId: id,
+        messageId: "first",
+      },
+      source,
+    );
+    return findByType(messages, "agent.queue.withdraw.response")?.payload;
+  };
+  try {
+    await enqueue("first");
+    expect((await sync(owner))?.error).toContain("Unknown agent");
+    await attach("open");
+    expect((await sync(other))?.error).toContain("Unknown agent");
+    expect((await sync(owner))?.snapshot?.items[0]?.value.text).toBe("Side draft");
+    expect((await withdraw(other))?.error).toContain("Unknown agent");
+    await session.handleMessage(
+      {
+        type: "agent.queue.promote.request",
+        requestId: "promote",
+        agentId: id,
+        messageId: "first",
+        activeTurnBehavior: "interrupt",
+      },
+      other,
+    );
+    expect(findByType(messages, "agent.queue.promote.response")?.payload.error).toContain(
+      "Unknown agent",
+    );
+    expect((await withdraw(owner))?.withdrawn).toBe(true);
+    expect(findByType(messages, "agent.queue.update")).toBeDefined();
+    await attach("close");
+    messages.length = 0;
+    await enqueue("second");
+    await agentQueue.flush({ agentId: id });
+    expect(findByType(messages, "agent.queue.update")).toBeUndefined();
+    expect((await sync(owner))?.error).toContain("Unknown agent");
+    await attach("open");
+    expect((await sync(owner))?.snapshot?.items[0]?.value.id).toBe("second");
+  } finally {
+    await session.cleanup();
+    agentQueue.close();
+    await agentMessages.close();
+  }
+});
+
 test("side chat agent streams reach the viewed timeline subscription", async () => {
   const messages: SessionOutboundMessage[] = [];
   const targetedMessages: Array<{ source: object; message: SessionOutboundMessage }> = [];
@@ -905,6 +1024,7 @@ test("routes plugin requests and releases its owned catalog subscription on clea
     reloadPlugin: async () => plugin,
     enablePlugin: async () => plugin,
     disablePlugin: async () => ({ ...plugin, enabled: false, status: "disabled" }),
+    setPluginRequired: async (_id, required) => ({ ...plugin, required }),
     removePlugin: async () => undefined,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -945,6 +1065,12 @@ test("routes plugin requests and releases its owned catalog subscription on clea
     pluginId: "example",
   });
   await session.handleMessage({
+    type: "plugin.set_required.request",
+    requestId: "set-required",
+    pluginId: "example",
+    required: true,
+  });
+  await session.handleMessage({
     type: "plugin.remove.request",
     requestId: "remove",
     pluginId: "example",
@@ -957,6 +1083,7 @@ test("routes plugin requests and releases its owned catalog subscription on clea
     "plugin.directory.install.response",
     "plugin.reload.response",
     "plugin.disable.response",
+    "plugin.set_required.response",
     "plugin.remove.response",
     "status",
   ]);
@@ -7665,22 +7792,15 @@ describe("agent.queue RPCs and live updates in Session", () => {
         activeTurnBehavior: "queue",
       });
 
-      await session.handleMessage({
+      const promoteOk = session.handleMessage({
         type: "agent.queue.promote.request",
         requestId: "promote-ok",
         agentId: "agent-1",
         messageId: "m-1",
         activeTurnBehavior: "steer",
       });
-      expect(findByType(messages, "agent.queue.promote.response")?.payload).toEqual({
-        requestId: "promote-ok",
-        agentId: "agent-1",
-        messageId: "m-1",
-        promoted: true,
-        reason: null,
-        error: null,
-      });
       await expect.poll(() => dispatchedBehaviors).toEqual(["steer"]);
+      expect(findByType(messages, "agent.queue.promote.response")).toBeUndefined();
 
       messages.length = 0;
       await session.handleMessage({
@@ -7716,7 +7836,18 @@ describe("agent.queue RPCs and live updates in Session", () => {
         error: null,
       });
 
+      messages.length = 0;
       inFlight.resolve("turn_started");
+      await promoteOk;
+      expect(findByType(messages, "agent.queue.promote.response")?.payload).toEqual({
+        requestId: "promote-ok",
+        agentId: "agent-1",
+        messageId: "m-1",
+        promoted: true,
+        dispatchedIds: ["m-1"],
+        reason: null,
+        error: null,
+      });
       await expect.poll(async () => (await agentMessages.list("agent-1")).items.length).toBe(0);
     } finally {
       inFlight.resolve("turn_started");

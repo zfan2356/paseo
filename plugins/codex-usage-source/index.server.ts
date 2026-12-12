@@ -9,7 +9,7 @@ export default function contribute(server: PluginServerContext) {
     label: "Codex",
     icon: "icon.svg",
     provider: "codex",
-    providers: ["codex", "opencode", "pi", "omp"],
+    providers: ["codex", "opencode", "pi"],
     input: usageInputSchema,
     discover: async (scope) => magpie.discover(scope, await discover(scope)),
     fetch: (input) => {

@@ -89,6 +89,19 @@ test("snapshots project credentials out and preserve priority, status and percen
   assert.equal(out.providers[1].accounts[0].enabled, true);
 });
 
+test("snapshot keeps the public Auto reference separate from the group ID", () => {
+  const group = {
+    id: "auto-gpt-6-3-astra",
+    ref: "auto/gpt-6.3-astra",
+    members: ["codex/gpt-6.3-astra", "ichat/gpt-6.3-astra"],
+  };
+  const out = projectSnapshot(providers, { groups: [group, ...groups.groups] }, quotas);
+  assert.equal(out.groups[0].id, group.id);
+  assert.equal(out.groups[0].ref, group.ref);
+  assert.equal(out.groups[0].controllable, true);
+  assert.equal(out.groups[1].ref, undefined);
+});
+
 test("upstream auth failures and opaque tokens do not cross the RPC boundary", () => {
   const out = projectSignIn({ ...waiting, error: secret });
   assert.equal(JSON.stringify(out).includes(secret), false);

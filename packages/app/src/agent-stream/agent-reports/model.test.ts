@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import type { AgentToolCallItem, StreamItem } from "@/types/stream";
-import { createAgentReportProjection } from "./model";
+import { createAgentReportProjection, rowContainsMessage } from "./model";
 
 const NOTIFICATION_NAMES = {
   finished: "agent_finished",
@@ -70,6 +70,11 @@ describe("agent report presentation", () => {
     expect(result.head).toEqual([]);
     expect(result.hosts.get("follow-up")).toBe("report");
     expect(result.hosts.get("done")).toBe("report");
+    const row = result.tail[0]!;
+    expect(rowContainsMessage(row, "report")).toBe(true);
+    expect(rowContainsMessage(row, "follow-up")).toBe(true);
+    expect(rowContainsMessage(row, "done")).toBe(true);
+    expect(rowContainsMessage(row, "other")).toBe(false);
     expect(project(tail, head)).toBe(result);
     const replayed = project([...tail, ...head], []);
     expect(replayed.tail).toEqual(result.tail);

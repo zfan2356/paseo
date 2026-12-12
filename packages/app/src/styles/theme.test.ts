@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   darkCodexTheme,
+  darkNikusTheme,
   darkPureBlackTheme,
   darkTheme,
   FONT_SIZE,
@@ -36,6 +37,7 @@ describe("Theme catalog", () => {
       "claude",
       "codex",
       "ghostty",
+      "nikus",
       "pureBlack",
     ]);
     expect(getNextThemePreference("dark")).toBe("auto");
@@ -92,6 +94,19 @@ describe("Codex theme", () => {
     expect(darkCodexTheme.colors.accent).toBe("#52a06f");
     expect(darkCodexTheme.colors.accentBright).toBe("#6fba88");
     expect(darkCodexTheme.colors.destructive).toBe("#d65d5e");
+  });
+});
+
+describe("Nikus theme", () => {
+  it("uses warm charcoal surfaces, warm cream text, and muted gold accent with dark foreground", () => {
+    expect(darkNikusTheme.colors.surface0).toBe("#222222");
+    expect(darkNikusTheme.colors.surface1).toBe("#262626");
+    expect(darkNikusTheme.colors.surfaceSidebar).toBe("#222222");
+    expect(darkNikusTheme.colors.foreground).toBe("#dad7cb");
+    expect(darkNikusTheme.colors.foregroundMuted).toBe("#9b968c");
+    expect(darkNikusTheme.colors.border).toMatch(/^rgba\(/);
+    expect(darkNikusTheme.colors.accent).toBe("#e1cd81");
+    expect(darkNikusTheme.colors.accentForeground).toBe("#1e1d1b");
   });
 });
 

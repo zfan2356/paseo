@@ -1,7 +1,8 @@
 import type React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
-import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
+import { rowContainsMessage } from "./agent-reports/model";
+import type { StreamItem } from "@/types/stream";
 import { createPromptJumpSettleController, PROMPT_JUMP_TOP_INSET_PX } from "./prompt-jump-settle";
 import type { ScrollToMessageOccurrence } from "./strategy";
 
@@ -128,9 +129,7 @@ export function useScrollToMessage({
         return;
       }
 
-      const index = historyVirtualized.findIndex(
-        (item) => getStreamItemMessageId(item) === messageId,
-      );
+      const index = historyVirtualized.findIndex((item) => rowContainsMessage(item, messageId));
       if (index >= 0) {
         rowVirtualizer.scrollToIndex(index, { align: "start" });
         settleController.start(messageId);

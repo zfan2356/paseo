@@ -43,7 +43,8 @@ export async function mobileDocument(read?: ReadResource): Promise<{ html: strin
       () => `<style>${body.replace(/<\/style/gi, "<\\/style")}</style>`,
     );
   }
-  html = html.replace(/<link\b[^>]*rel="icon"[^>]*>/gi, "");
+  // An embedded document cannot install the web app or fetch assets outside the RPC bridge.
+  html = html.replace(/<link\b[^>]*\brel="(?:icon|apple-touch-icon|manifest)"[^>]*>/gi, "");
   const csp =
     "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:; form-action 'none'; base-uri " +
     mobileOrigin;

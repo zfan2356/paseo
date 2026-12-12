@@ -8,25 +8,37 @@ import { LiveElapsed } from "@/components/message";
 import { Button } from "@/components/ui/button";
 import { useAgentFactsLine } from "@/panels/agent-facts-line";
 import type { PaseoAgentBackgroundWorkItem } from "@getpaseo/client";
+import type { AgentBackgroundWorkSummary } from "@getpaseo/protocol/messages";
 import { createHostBackgroundWorkModel } from "./host";
-import { backgroundWorkStatusLead, backgroundWorkText } from "./presentation";
+import {
+  backgroundWorkCount,
+  backgroundWorkStatusLead,
+  backgroundWorkText,
+  listedBackgroundWork,
+} from "./presentation";
 export { createHostBackgroundWorkModel } from "./host";
 
-function kindKey(kind: string): "shell" | "monitor" | "heartbeat" | "other" {
-  if (kind === "shell" || kind === "monitor" || kind === "heartbeat") return kind;
+function kindKey(kind: string): "shell" | "monitor" | "other" {
+  if (kind === "shell" || kind === "monitor") return kind;
   return "other";
 }
 
 export function BackgroundWorkTrack({
   model,
-  count,
   serverId,
   agentId,
+  summary,
+  bucket,
 }: {
   model: ReturnType<typeof createHostBackgroundWorkModel>;
-  count: number;
   serverId: string;
   agentId: string;
+  summary: AgentBackgroundWorkSummary | undefined;
+  /**
+   * `running` while the agent's turn runs; `waiting` once only its counted background work is
+   * alive; `null` when nothing listed is running.
+   */
+  bucket: "running" | "waiting" | null;
 }) {
   const { t } = useTranslation();
   const agentFacts = useAgentFactsLine(serverId, agentId);
@@ -35,27 +47,32 @@ export function BackgroundWorkTrack({
     model.getSnapshot,
     model.getSnapshot,
   );
+  const listed = items && listedBackgroundWork(items);
   const missing = Object.values(stops ?? {}).filter(
     (entry) => !items?.some((item) => item.stopToken === entry.item.stopToken),
   );
-  const rows = [...(items ?? []), ...missing.map((entry) => entry.item)];
-  if (count === 0 && rows.length === 0) return null;
-  const visibleCount = items ? items.filter((item) => item.kind !== "source").length : count;
-  const unavailable = rows.some((item) => item.external && item.external.freshness !== "ready");
+  const rows = [...(listed ?? []), ...listedBackgroundWork(missing.map((entry) => entry.item))];
+  const tasks = rows.filter((item) => item.kind !== "source");
+  const visibleCount = listed
+    ? tasks.length
+    : backgroundWorkCount({ listed, status, summary }) || tasks.length;
+  if (visibleCount === 0 && rows.length === 0) return null;
+  const unavailable =
+    visibleCount === 0 && rows.some((item) => item.external?.freshness !== "ready");
   let pillText = t("message.backgroundWork.pillMany", { count: visibleCount });
   if (visibleCount === 1) pillText = t("message.backgroundWork.pillOne");
-  if (unavailable && visibleCount === 0) pillText = t("message.backgroundWork.unavailable");
+  if (unavailable) pillText = t("message.backgroundWork.unavailable");
   return (
     <ComposerTrackPill
       testID="background-work"
       panelTitle={t("message.backgroundWork.title")}
       segments={[
         {
-          bucket: rows.some((item) =>
-            item.external ? item.external.running : item.kind !== "source",
-          )
-            ? "running"
-            : "attention",
+          bucket:
+            unavailable ||
+            (tasks.length > 0 && tasks.every((item) => item.external && !item.external.running))
+              ? "attention"
+              : bucket,
           text: pillText,
         },
       ]}

@@ -583,22 +583,20 @@ function findUnescapedPercent(line: string): number {
   return -1;
 }
 
-function normalizeDisplayMathBody(body: string): string {
+// md4c reads `$$` math inside a paragraph, so each body line is first parsed as a Markdown line:
+// "=" or "-" alone underlines the lines above as a setext heading, and "- x", "# x" or "> x" start
+// another block. TeX reads a line break as a space, so the body goes on one line. Later lines drop
+// the quote markers of the math's own container, which Markdown would have stripped.
+function normalizeDisplayMathBody(body: string, quoteDepth: number): string {
   if (!LINE_BREAK_RE.test(body)) return body;
-  const lines = body.replace(/\r\n|\r/g, "\n").split("\n");
-  const kept: string[] = [];
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
+  const pieces: string[] = [];
+  body.split(/\r\n|\r|\n/).forEach((line, idx) => {
     const commentIndex = findUnescapedPercent(line);
-    const cleaned = commentIndex !== -1 ? line.slice(0, commentIndex).trimEnd() : line;
-    const isEdgeLine = idx === 0 || idx === lines.length - 1;
-    const { offset } = stripBlockquotesAt(cleaned, 0, cleaned.length);
-    if (!isEdgeLine && cleaned.slice(offset).trim().length === 0) {
-      continue;
-    }
-    kept.push(cleaned);
-  }
-  return kept.join("\n");
+    const uncommented = commentIndex === -1 ? line : line.slice(0, commentIndex);
+    const piece = idx === 0 ? uncommented : stripQuotePrefixFromBody(uncommented, quoteDepth);
+    if (piece.trim()) pieces.push(piece.trim());
+  });
+  return pieces.join(" ");
 }
 
 function stripQuotePrefixFromBody(body: string, quoteDepth: number): string {
@@ -659,9 +657,8 @@ function formatFencedDisplayMath(body: string, opener: FenceLine): string {
   const unquoted = stripQuotePrefixFromBody(body, opener.quoteDepth);
   const unindented = stripIndentFromBody(unquoted, opener.contentStripIndent);
   const trimmed = unindented.replace(/^\n+|\n+$/g, "");
-  const adapted = normalizeDisplayMathBody(escapeInternalDollars(trimmed));
-  const bodyLines = adapted.split("\n").map((line) => `${opener.continuationPrefix}${line}`);
-  return [`${opener.firstLinePrefix}$$`, ...bodyLines, `${opener.continuationPrefix}$$`].join("\n");
+  const adapted = normalizeDisplayMathBody(escapeInternalDollars(trimmed), 0);
+  return `${opener.firstLinePrefix}$$${adapted}$$`;
 }
 
 function needsTrailingBlankLine(source: string, afterCloseLine: number): boolean {
@@ -760,6 +757,7 @@ function adaptBackslashToken(
   i: number,
   inTable: boolean,
   maxFenceIndent: number,
+  quoteDepth: number,
   out: string,
   mathRanges: MathRange[],
 ): { out: string; nextIndex: number } {
@@ -778,7 +776,7 @@ function adaptBackslashToken(
     if (end !== -1) {
       let body = escapeInternalDollars(source.slice(i + 2, end - 2));
       if (inTable && !LINE_BREAK_RE.test(body)) body = escapeTableMathPipes(body);
-      body = normalizeDisplayMathBody(body);
+      body = normalizeDisplayMathBody(body, quoteDepth);
       return {
         out: appendWithCjkFlanking(source, i, end, `$$${body}$$`, out, mathRanges),
         nextIndex: end,
@@ -796,6 +794,7 @@ function adaptDollarToken(
   i: number,
   inTable: boolean,
   maxFenceIndent: number,
+  quoteDepth: number,
   out: string,
   mathRanges: MathRange[],
 ): { out: string; nextIndex: number } {
@@ -807,7 +806,7 @@ function adaptDollarToken(
       if (end !== -1) {
         let body = escapeInternalDollars(source.slice(i + 2, end - 2));
         if (inTable && !LINE_BREAK_RE.test(body)) body = escapeTableMathPipes(body);
-        body = normalizeDisplayMathBody(body);
+        body = normalizeDisplayMathBody(body, quoteDepth);
         return {
           out: appendWithCjkFlanking(source, i, end, `$$${body}$$`, out, mathRanges),
           nextIndex: end,
@@ -865,6 +864,7 @@ interface LineScannerCursor {
   lineContentEnd: number;
   lineNextStart: number;
   maxFenceIndent: number;
+  quoteDepth: number;
 }
 
 type BlockStepResult =
@@ -878,6 +878,7 @@ function createLineScannerCursor(): LineScannerCursor {
     lineContentEnd: 0,
     lineNextStart: 0,
     maxFenceIndent: 3,
+    quoteDepth: 0,
   };
 }
 
@@ -890,6 +891,7 @@ function stepLineBoundary(source: string, i: number, cursor: LineScannerCursor):
     return { action: "continue-line" };
   }
   const line = classifyBlockLine(cursor.blockState, source, i, contentEnd);
+  cursor.quoteDepth = line.quoteDepth;
   if (line.kind === "blank" || line.kind === "indented-code") {
     return { action: "skip", nextIndex: nextLineStart, isCode: line.kind === "indented-code" };
   }
@@ -1012,7 +1014,7 @@ function findNextInlineToken(source: string, start: number, end: number): number
  * Single-pass linear math scanner and source adapter.
  * Canonicalizes `\(...\)`, `\[...\]`, closed ` ```math ` / `~~~math`, and `$...$` / `$$...$$`,
  * escapes rejected `$` to `\$`, protects GFM table pipes, strips multiline TeX `%` comments,
- * collapses blank lines inside display math, and adds hair spaces around CJK-flanked math.
+ * puts multiline display math on one line, and adds hair spaces around CJK-flanked math.
  */
 export function adaptMarkdownMath(
   source: string,
@@ -1075,6 +1077,7 @@ export function adaptMarkdownMath(
         i,
         table.inTable,
         cursor.maxFenceIndent,
+        cursor.quoteDepth,
         out,
         mathRanges,
       );
@@ -1088,6 +1091,7 @@ export function adaptMarkdownMath(
         i,
         table.inTable,
         cursor.maxFenceIndent,
+        cursor.quoteDepth,
         out,
         mathRanges,
       );
