@@ -23,7 +23,7 @@ test.use({
       // Reproduce a vimrc that leaves mouse selection and scrollback to the terminal.
       await writeFile(
         path.join(home, ".vimrc"),
-        'set nocompatible noswapfile viminfo= nonumber mouse=\nlet &t_ti = ""\nlet &t_te = ""\n',
+        'set nocompatible noswapfile viminfo= nonumber mouse=\nlet &t_ti = ""\nlet &t_te = ""\nlet &t_ts = ""\n',
       );
       await provide({ HOME: home, SHELL: "/bin/bash", PS1: "shell $ " });
     } finally {
@@ -112,6 +112,7 @@ test("ShellOS Vim scrolls the file and copies Visual selections through the clip
     await expect
       .poll(() => page.evaluate(() => window.__paseoTerminal!.buffer.active.type))
       .toBe("normal");
+    await expect(page.locator('[data-testid^="shellos-tab-"]').first()).not.toContainText("Vim · ");
     await page.keyboard.type("echo ready > waiting && sleep 30");
     await page.keyboard.press("Enter");
     await expect

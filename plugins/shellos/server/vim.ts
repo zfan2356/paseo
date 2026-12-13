@@ -11,8 +11,17 @@ set mouse=a ttymouse=sgr
 set t_ti& t_te& t_BE& t_BD& t_PS& t_PE&
 
 if exists('*getregion') && exists('*echoraw') && executable('base64')
-  let &titlestring = '${vimTitlePrefix}%t'
-  set title
+  " Some termcap builds print the title in the grid without an OSC prefix.
+  set notitle
+  let s:directory = fnamemodify(getcwd(), ":~")
+  function! s:Title(text) abort
+    call echoraw("\e]2;" . strtrans(a:text) . "\x07")
+  endfunction
+  augroup ShellOSVimTitle
+    autocmd!
+    autocmd VimEnter,BufEnter,BufFilePost,VimResume * call <SID>Title("${vimTitlePrefix}" . expand("%:t"))
+    autocmd VimLeavePre,VimSuspend * call <SID>Title(s:directory)
+  augroup END
 
   function! s:CopySelection() abort
     let lines = getregion(getpos('v'), getpos('.'), {'type': mode(), 'exclusive': &selection ==# 'exclusive'})
