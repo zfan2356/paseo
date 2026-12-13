@@ -35,3 +35,5 @@ export { StreamedText } from "./streamed-text";
 
 export { Markdown } from "./markdown";
 export { AgentChat } from "./agent-chat";
+export { TerminalView, prepareBrowserPartition } from "./terminal-view";
+export { confirmDialog } from "@/utils/confirm-dialog";

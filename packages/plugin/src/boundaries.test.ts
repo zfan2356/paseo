@@ -1256,6 +1256,23 @@ describe("provider icon SDK boundary", () => {
   });
 });
 
+it("binds the terminal embed to an installation and requires an explicit focus state", () => {
+  expect(
+    typeErrors(`
+    import { createRef } from "react";
+    import { TerminalView, type TerminalViewport } from "@getpaseo/plugin/client/ui";
+    const viewport = createRef<TerminalViewport>();
+    const valid = <TerminalView terminalId="t1" cwd="/tmp" active focused viewportRef={viewport}
+      onOpenFile={path => path.toUpperCase()} onOpenUrl={url => url.startsWith("test:")} />;
+    viewport.current?.scrollPage(-1);
+    // @ts-expect-error The plugin cannot select another installation's host.
+    const other = <TerminalView terminalId="t1" cwd="/tmp" active focused hostId="other" />;
+    // @ts-expect-error An unpresented terminal must opt out of focus.
+    const missing = <TerminalView terminalId="t1" cwd="/tmp" active />;
+  `),
+  ).toEqual([]);
+});
+
 describe("agent chat SDK boundary", () => {
   it("exposes AgentChat and its props from client UI", () => {
     expect(

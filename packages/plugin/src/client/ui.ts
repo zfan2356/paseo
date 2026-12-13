@@ -350,6 +350,62 @@ export interface AgentChatProps {
  */
 export declare const AgentChat: ComponentType<AgentChatProps>;
 
+export interface TerminalViewport {
+  clearScrollback(): void;
+  scrollPage(direction: -1 | 1): void;
+  focus(): void;
+}
+
+export interface TerminalViewProps {
+  terminalId: string;
+  cwd: string;
+  active: boolean;
+  focused: boolean;
+  onFocus?(): void;
+  onExit?(): void;
+  onOpenFile?(path: string): void;
+  onOpenUrl?(url: string): boolean;
+  viewportRef?: Ref<TerminalViewport>;
+  fontFamily?: string;
+  palette?: Record<
+    | "foreground"
+    | "background"
+    | "cursor"
+    | "cursorAccent"
+    | "selectionBackground"
+    | "selectionForeground"
+    | "black"
+    | "red"
+    | "green"
+    | "yellow"
+    | "blue"
+    | "magenta"
+    | "cyan"
+    | "white"
+    | "brightBlack"
+    | "brightRed"
+    | "brightGreen"
+    | "brightYellow"
+    | "brightBlue"
+    | "brightMagenta"
+    | "brightCyan"
+    | "brightWhite",
+    string
+  >;
+}
+
+/** Live PTY on this installation's host. Unmounting only detaches the viewer. */
+export declare const TerminalView: ComponentType<TerminalViewProps>;
+export declare function confirmDialog(input: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+}): Promise<boolean>;
+/** Resolves only after the desktop browser session has the selected host's connection. */
+export declare function prepareBrowserPartition(hostId: string): Promise<string>;
+
 export interface ComposerControlProps {
   /** The control's label and tooltip. */
   title: string;

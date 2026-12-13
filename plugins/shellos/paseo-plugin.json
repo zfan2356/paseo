@@ -1,0 +1,6 @@
+{
+  "id": "shellos",
+  "name": "ShellOS",
+  "description": "Persistent host terminals and the ShellOS Tode workbench.",
+  "requirements": { "paseo": ">=0.21.1" }
+}

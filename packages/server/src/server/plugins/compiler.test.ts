@@ -146,6 +146,16 @@ async function createRootAlias(directory: string): Promise<string> {
 }
 
 describe("plugin runtime entries", () => {
+  it("compiles ShellOS using only the public client UI and plugin RPC", async () => {
+    const directory = path.resolve(import.meta.dirname, "../../../../..", "plugins/shellos");
+    const result = await compilePlugin({
+      client: path.join(directory, "index.client.tsx"),
+      server: path.join(directory, "index.server.ts"),
+    });
+    expect(result.clientBundle).toContain("TerminalView");
+    expect(result.serverBundle).toContain("shellos.requests");
+  });
+
   it("compiles mobile Magpie with only existing plugin host modules", async () => {
     const directory = path.resolve(import.meta.dirname, "../../../../..", "plugins/magpie");
     const result = await compilePlugin({

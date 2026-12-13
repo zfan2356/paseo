@@ -165,6 +165,36 @@ function createBrowserKeyboard() {
 }
 
 describe("BrowserKeyboard", () => {
+  test("ShellOS keeps workbench editing keys in the guest and forwards tab keys once", () => {
+    const { attach, keyboard } = createBrowserKeyboard();
+    const guest = new FakeBrowserContents(47);
+    const host = new FakeBrowserContents(48);
+    const browserId = "shellos-editor-1";
+    attach({ browserId, contents: guest, hostContents: host });
+    keyboard.publish(host.id, { prefixes: [], menuPrefixes: [] });
+    guest.domReady();
+    expect(guest.sent).toHaveLength(0);
+    for (const code of ["KeyS", "KeyF", "KeyP", "KeyW", "KeyD", "KeyK", "KeyR"]) {
+      expect(guest.input(electronInput({ meta: true, code }))).toBe(false);
+    }
+    for (const code of ["ArrowLeft", "ArrowRight"]) {
+      expect(guest.input(electronInput({ code, meta: true, shift: true }))).toBe(false);
+    }
+    expect(guest.input(electronInput({ code: "KeyT", meta: true, isComposing: true }))).toBe(false);
+    expect(guest.input(electronInput({ code: "KeyT", meta: true, type: "keyUp" }))).toBe(false);
+    expect(guest.input(electronInput({ code: "KeyT", meta: true, key: "t" }))).toBe(true);
+    expect(
+      guest.input(electronInput({ code: "KeyT", meta: true, key: "t", isAutoRepeat: true })),
+    ).toBe(true);
+    expect(guest.input(electronInput({ code: "KeyQ", control: true, shift: true, key: "Q" }))).toBe(
+      true,
+    );
+    expect(host.sent.map((event) => event.payload)).toMatchObject([
+      { browserId, code: "KeyT" },
+      { browserId, code: "KeyQ" },
+    ]);
+    expect(guest.ignoredMenuShortcuts.every(Boolean)).toBe(true);
+  });
   test("forwards a validated guest shortcut to its host", () => {
     const { attach, keyboard } = createBrowserKeyboard();
     const guest = new FakeBrowserContents(51);

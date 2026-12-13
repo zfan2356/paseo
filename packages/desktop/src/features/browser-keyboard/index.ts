@@ -57,6 +57,17 @@ interface BrowserKeyboardGuest {
   hostContents: BrowserKeyboardHostContents;
 }
 
+// An embedded workbench owns editing commands, including Find, Save and Close File.
+function isShellTabShortcut(input: Electron.Input): boolean {
+  if (input.isComposing || input.type !== "keyDown") return false;
+  if (input.control && input.shift && !input.alt && !input.meta)
+    return input.code === "KeyQ" || input.code === "KeyT";
+  if (input.control) return false;
+  if (!input.meta) return input.alt && !input.shift && /^Digit[1-9]$/.test(input.code);
+  if (!input.shift) return input.code === "KeyT";
+  return !input.alt && ["BracketLeft", "BracketRight"].includes(input.code);
+}
+
 export class BrowserKeyboard {
   private readonly attachedGuestsByWebContentsId = new Map<number, BrowserKeyboardGuest>();
   private readonly policiesByHostWebContentsId = new Map<number, BrowserKeyboardPolicy>();
@@ -179,6 +190,18 @@ export class BrowserKeyboard {
       repeat: input.isAutoRepeat,
       shift: input.shift,
     };
+    if (registration.browserId.startsWith("shellos-editor-")) {
+      guest.contents.setIgnoreMenuShortcuts(true);
+      if (!isShellTabShortcut(input)) return;
+      event.preventDefault();
+      if (!input.isAutoRepeat && !guest.hostContents.isDestroyed()) {
+        guest.hostContents.send(SHORTCUT_OUTPUT_CHANNEL, {
+          ...matchInput,
+          browserId: registration.browserId,
+        });
+      }
+      return;
+    }
     const belongsToBrowserPolicy =
       policy !== undefined && matchesBrowserShortcutPolicy(policy, matchInput);
     const belongsToMenuPolicy =
@@ -239,6 +262,7 @@ export class BrowserKeyboard {
     if (guest.contents.isDestroyed()) {
       return;
     }
+    if (browserId.startsWith("shellos-editor-")) return;
     const payload = { ...policy, browserId };
     for (const frame of guest.contents.mainFrame.framesInSubtree) {
       if (!frame.detached) {
@@ -259,6 +283,7 @@ export class BrowserKeyboard {
       return null;
     }
     const policy = this.policiesByHostWebContentsId.get(registration.hostWebContentsId);
+    if (registration.browserId.startsWith("shellos-editor-")) return null;
     return policy ? { ...policy, browserId: registration.browserId } : null;
   }
 }

@@ -40,6 +40,7 @@ stays authoritative for intent and design.
 | [stable-local-macos-signing.md](stable-local-macos-signing.md)             | Reusable `Paseo Local` signing identity so TCC grants survive rebuilds                |
 | [intermediate-process-folding.md](intermediate-process-folding.md)         | Fold reasoning/tool calls/todos into one collapsible group per turn                   |
 | [internal-agent-messages.md](internal-agent-messages.md)                   | Fold received agent reports and adjacent completion notices in chat                   |
+| [shellos.md](shellos.md)                                                   | Persistent ShellOS tabs, Kitty shortcuts and the host’s Tode editor                   |
 | [persistent-terminal-sessions.md](persistent-terminal-sessions.md)         | PTYs owned by a detached worker survive daemon restarts                               |
 | [viewport-only-terminal-restore.md](viewport-only-terminal-restore.md)     | Reopening a terminal paints the viewport, not replayed scrollback                     |
 | [agent-tui-conversation-switch.md](agent-tui-conversation-switch.md)       | Switch an agent conversation between Agent view and its real TUI                      |

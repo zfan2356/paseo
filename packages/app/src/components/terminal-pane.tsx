@@ -3,7 +3,8 @@ import type { TerminalFindResult } from "@/terminal/runtime/terminal-emulator-ru
 import type { TerminalCharacterWidths } from "@/terminal/character-widths";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { TerminalViewProps } from "@getpaseo/plugin/client/ui";
 import * as Clipboard from "expo-clipboard";
 import {
   Pressable,
@@ -121,6 +122,7 @@ interface TerminalPaneProps {
   onOpenFileExplorer: () => void;
   onOpenWorkspaceFile: (request: WorkspaceFileOpenRequest) => void;
   onOpenBrowserUrl?: (url: string) => void;
+  embed?: TerminalViewProps;
 }
 
 const TERMINAL_REFIT_DELAYS_MS = [0, 48, 144, 320];
@@ -276,18 +278,23 @@ export function TerminalPane({
   onOpenFileExplorer,
   onOpenWorkspaceFile,
   onOpenBrowserUrl,
+  embed,
 }: TerminalPaneProps) {
   const { t } = useTranslation();
   const retainedPanelActive = useRetainedPanelActive();
   const isAppActivelyVisible = useAppActivelyVisible();
   const { theme } = useUnistyles();
   const { settings } = useAppSettings();
-  const xtermTheme = useMemo(() => toXtermTheme(theme.colors.terminal), [theme]);
+  const { palette, fontFamily, viewportRef } = embed ?? {};
+  const xtermTheme = useMemo(
+    () => palette ?? toXtermTheme(theme.colors.terminal),
+    [palette, theme],
+  );
   const {
     foreground: terminalForeground,
     background: terminalBackground,
     cursor: terminalCursor,
-  } = theme.colors.terminal;
+  } = palette ?? theme.colors.terminal;
   const terminalDefaultColors = useMemo(
     () =>
       terminalDefaultColorsFromTheme({
@@ -302,9 +309,9 @@ export function TerminalPane({
     [terminalDefaultColors],
   );
   const terminalFontFamily = useMemo(() => {
-    const trimmed = settings.monoFontFamily.trim();
+    const trimmed = (fontFamily ?? settings.monoFontFamily).trim();
     return trimmed.length > 0 ? trimmed : undefined;
-  }, [settings.monoFontFamily]);
+  }, [settings.monoFontFamily, fontFamily]);
   const isMobile = useIsCompactFormFactor();
   const showVirtualKeyBar = shouldShowTerminalVirtualKeyBar({
     hasSoftwareKeyboard,
@@ -405,6 +412,15 @@ export function TerminalPane({
   const isLocalHost = useIsLocalDaemon(serverId);
   useBlockMobilePanelOpenGestures(isMobile && isWorkspaceFocused && isPaneFocused && hasSelection);
   const emulatorRef = useRef<TerminalEmulatorHandle>(null);
+  useImperativeHandle(
+    viewportRef,
+    () => ({
+      clearScrollback: () => emulatorRef.current?.clearScrollback?.(),
+      scrollPage: (direction) => emulatorRef.current?.scrollPage?.(direction),
+      focus: () => emulatorRef.current?.showKeyboard(),
+    }),
+    [],
+  );
   const findRef = useRef<TerminalPaneFindHandle>(null);
   const handleFindRequest = useCallback(() => findRef.current?.open(), []);
   const handleFindResult = useCallback(
@@ -576,7 +592,8 @@ export function TerminalPane({
   ]);
 
   const handleTerminalFocus = useCallback(() => {
-    if (isWorkspaceFocused && isPaneFocused) {
+    embed?.onFocus?.();
+    if (!embed && isWorkspaceFocused && isPaneFocused) {
       setFocusedTerminalId(serverId, terminalId);
     }
     lastSentTerminalSizeRef.current = null;
@@ -584,6 +601,7 @@ export function TerminalPane({
     requestTerminalReflow();
     emulatorRef.current?.claimSize();
   }, [
+    embed,
     isPaneFocused,
     isWorkspaceFocused,
     requestTerminalReflow,
@@ -641,7 +659,10 @@ export function TerminalPane({
   );
 
   const handleStreamExit = useStableEvent((exitedTerminalId: string) => {
-    if (terminalIdRef.current === exitedTerminalId) emulatorRef.current?.clear();
+    if (terminalIdRef.current === exitedTerminalId) {
+      emulatorRef.current?.clear();
+      embed?.onExit?.();
+    }
     setModifiers({ ...EMPTY_MODIFIERS });
   });
 
@@ -1253,13 +1274,14 @@ export function TerminalPane({
 
   const handleOpenExternalUrl = useCallback(
     async (url: string) => {
+      if (embed?.onOpenUrl?.(url)) return;
       if (onOpenBrowserUrl && shouldRouteWorkspaceUrlToProxiedBrowser({ serverId, url })) {
         onOpenBrowserUrl(url);
         return;
       }
       await openExternalUrl(url);
     },
-    [onOpenBrowserUrl, serverId],
+    [embed, onOpenBrowserUrl, serverId],
   );
 
   if (!client || !isConnected) {

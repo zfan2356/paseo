@@ -45,6 +45,8 @@ export interface TerminalEmulatorHandle {
   paste: (text: string) => void;
   copySelection: (clipboard: TerminalClipboardWriter) => Promise<string>;
   clear: () => void;
+  clearScrollback?(): void;
+  scrollPage?(direction: -1 | 1): void;
   claimSize: () => void;
   showKeyboard: () => void;
   blur: () => void;
@@ -300,6 +302,8 @@ export default function TerminalEmulator({
         runtimeRef.current?.write({ data });
       },
       replay: (event) => runtimeRef.current?.replay(event),
+      clearScrollback: () => runtimeRef.current?.clearScrollback(),
+      scrollPage: (direction) => runtimeRef.current?.scrollPage(direction),
       paste: (text: string) => {
         pasteText(text);
       },

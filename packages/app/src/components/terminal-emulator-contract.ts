@@ -23,6 +23,8 @@ export interface TerminalEmulatorHandle {
   paste: (text: string) => void;
   copySelection: (clipboard: TerminalClipboardWriter) => Promise<string>;
   clear: () => void;
+  clearScrollback?(): void;
+  scrollPage?(direction: -1 | 1): void;
   claimSize: () => void;
   showKeyboard: () => void;
   blur: () => void;

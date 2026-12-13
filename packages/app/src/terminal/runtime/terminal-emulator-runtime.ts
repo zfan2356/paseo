@@ -971,6 +971,14 @@ export class TerminalEmulatorRuntime {
     this.processOutputQueue();
   }
 
+  clearScrollback(): void {
+    this.terminal?.clear();
+  }
+
+  scrollPage(direction: -1 | 1): void {
+    this.terminal?.scrollPages(direction);
+  }
+
   clear(input?: { onCommitted?: () => void }): void {
     this.outputOperations.push({
       type: "clear",
