@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { vimPlugin } from "./vim.js";
 
 // Load after interactive startup so aliases in the user's rc files don't shadow
 // this PTY's tode. Terminal output and replay never trigger an editor request.
@@ -18,6 +19,11 @@ function _shellos_cwd {
   fi
   return "$status_code"
 }
+if ! alias vim >/dev/null 2>&1 && ! typeset -f vim >/dev/null 2>&1; then
+  function vim {
+    command vim --cmd 'let &runtimepath .= "," . escape($SHELLOS_DIR, ",") . "/vim"' "$@"
+  }
+fi
 function tode {
   if [ "$#" -gt 1 ] || [ "\${1#-}" != "$1" ]; then command tode "$@"; return; fi
   local target="\${1:-.}" tmp
@@ -52,9 +58,12 @@ export async function writePrivate(file: string, content: string) {
   await rename(tmp, file);
 }
 
-export function installIntegration(root: string) {
+export async function installIntegration(root: string) {
+  const vim = join(root, "vim", "plugin");
+  await mkdir(vim, { mode: 0o700, recursive: true });
   return Promise.all([
     writePrivate(join(root, "integration"), integration),
+    writePrivate(join(vim, "shellos.vim"), vimPlugin),
     writePrivate(join(root, ".zshenv"), zsh),
     writePrivate(join(root, "bashrc"), bash),
   ]);

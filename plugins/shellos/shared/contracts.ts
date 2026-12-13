@@ -1,6 +1,9 @@
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const vimTitlePrefix = "Vim · ";
+export const vimCopySequence = "[99;9u";
+
 const session = z.object({ id: z.string(), cwd: z.string(), name: z.string() });
 export type Session = z.infer<typeof session>;
 const action = z.discriminatedUnion("kind", [

@@ -1,8 +1,13 @@
+import { Platform } from "react-native";
 import {
   useActionHandler,
+  usePaseo,
+  useTerminal,
+  type TerminalRef,
   type PluginActionScope,
   type PluginClientContext,
 } from "@getpaseo/plugin/client";
+import { vimTitlePrefix, vimCopySequence } from "../shared/contracts.js";
 import type { Axis } from "./layout.js";
 
 const keys = [
@@ -19,6 +24,7 @@ const keys = [
   ["focus-down", "下方窗格", "Cmd+ArrowDown", "Cmd+Alt+ArrowDown"],
   ["page-up", "向上滚动一页", "Cmd+Shift+ArrowUp"],
   ["page-down", "向下滚动一页", "Cmd+Shift+ArrowDown"],
+  ["vim-copy", "复制 Vim 选区", "Cmd+C"],
   ["clear", "清屏", "Cmd+K"],
   ["editor", "在 Tode 中打开当前目录", "Cmd+Shift+E"],
   ["return", "返回终端", "Ctrl+Shift+Q"],
@@ -41,6 +47,27 @@ export function registerKeys(client: PluginClientContext) {
     client.addAction({ id, title: `ShellOS · 标签 ${index}`, context: "global" });
     client.addKeybinding({ action: id, combo: `Alt+${index}`, when: { scope: "deck" } });
   }
+}
+
+export function VimCopy({ terminal, scope }: { terminal: TerminalRef; scope: PluginActionScope }) {
+  const paseo = usePaseo();
+  const vim = useTerminal(terminal, (item) => item.title.startsWith(vimTitlePrefix));
+  // The title can outlive Vim for a frame. Only route the shortcut while
+  // the focused terminal is still reporting mouse input to the application.
+  useActionHandler(
+    "vim-copy",
+    () => {
+      if (
+        Platform.OS !== "web" ||
+        !document.activeElement?.matches(".enable-mouse-events .xterm-helper-textarea")
+      ) {
+        return { handled: false };
+      }
+      paseo.terminals.ref(terminal).write(`\x1b${vimCopySequence}`);
+    },
+    { scope, enabled: vim === true },
+  );
+  return null;
 }
 
 interface KeyActions {

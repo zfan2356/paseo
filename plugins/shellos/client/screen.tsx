@@ -28,7 +28,7 @@ import {
   Workbench,
 } from "./web.js";
 import { useEvent } from "./use-event.js";
-import { useShellKeys } from "./keys.js";
+import { useShellKeys, VimCopy } from "./keys.js";
 import { palette } from "./appearance.js";
 import { useDeck, displayError } from "./deck.js";
 import { Panes } from "./panes.js";
@@ -54,6 +54,7 @@ function DeckScreen({ host, theme, layout: screen }: PluginScreenProps) {
   const current = layout.tabs.find((tab) => tab.focus === layout.active);
   const selected = editors.find((item) => item.key === editor);
   const focused = list?.terminals.find((t) => t.id === layout.active);
+  const activeRef = live.find((terminal) => terminal.id === layout.active);
 
   const pick = useEvent((id: string) => {
     order.current++;
@@ -246,6 +247,9 @@ function DeckScreen({ host, theme, layout: screen }: PluginScreenProps) {
     <View style={styles.screen} testID="shellos-screen">
       {focused && active && online && !editor ? (
         <Requests terminalId={focused.id} receive={handleRequest} />
+      ) : null}
+      {scope && activeRef && !editor && online ? (
+        <VimCopy terminal={activeRef} scope={scope} />
       ) : null}
       <TabBar
         progress={progress || (pending ? "正在启动终端…" : "")}

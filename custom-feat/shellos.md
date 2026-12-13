@@ -47,6 +47,24 @@ Switching tabs or leaving the screen keeps the window alive. Browser and mobile
 clients can use the terminal. The Tode workbench requires Electron. Browser
 and OS shortcuts may take precedence outside the desktop app.
 
+## Terminal Vim
+
+In a new ShellOS tab, run `vim file`. Scroll with the wheel or trackpad.
+Drag across text and press `⌘C` to copy the Vim selection, including text
+selected with `v`, `V` or block Visual mode. Paste with `⌘V`. Insert mode
+preserves multiple lines and indentation. `Ctrl+C` remains terminal input.
+An existing shell can pick up the new integration at its prompt with
+`source "$SHELLOS_DIR/integration"` and the next Vim launch.
+
+ShellOS adds a private Vim plugin to the runtime path of interactive
+`vim` invocations after shell startup. It preserves explicit shell aliases
+and functions, the real terminal type, and the user's vimrc. Vim restores
+alternate-screen and bracketed-paste capabilities after loading that vimrc.
+Copy needs Vim with `getregion()`, `echoraw()` and the host's `base64`
+command. Only the focused mouse-reporting Vim pane receives the Kitty copy
+key. Vim sends the selected text over OSC 52 on demand. Ordinary terminal
+selections and Tode keep their own clipboard handling.
+
 ## Design
 
 The directory plugin owns the screen, shortcuts and tab layout. It uses
