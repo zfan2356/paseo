@@ -5,6 +5,7 @@ import {
   type ProviderStreamLimitError,
 } from "@getpaseo/protocol/provider-line-reader";
 import { ACPProviderOptionsSchema } from "./acp-options.js";
+import { AntigravityAcpTurn, supportsAntigravitySteering } from "./antigravity-acp-turn.js";
 import { applyProviderOptionsPatch } from "../option-controls.js";
 import { assertChangesAreLive } from "../provider-options.js";
 import {
@@ -80,6 +81,9 @@ import { z } from "zod";
 
 import {
   getAgentStreamEventTurnId,
+  SteerBlockedError,
+  type SteerActiveTurnOptions,
+  type SteerResult,
   type AgentCapabilityFlags,
   type AgentClient,
   type AgentCreateConfigUnattendedInput,
@@ -2133,6 +2137,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private readonly extensionCommandsParser?: ACPExtensionCommandsParser;
   private currentTurnUsage: AgentUsage | undefined;
   private activeForegroundTurnId: string | null = null;
+  steerActiveTurn?: AgentSession["steerActiveTurn"];
+  private antigravityTurn?: AntigravityAcpTurn;
   private activeTurn: {
     turnId: string;
     settled: Promise<void>;
@@ -2244,8 +2250,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       const spawned = await this.spawnProcess();
       this.child = spawned.child;
       this.connection = spawned.connection;
-      this.agentCapabilities = spawned.initialize.agentCapabilities ?? null;
-      this.installSideChatFork();
+      this.installSessionCapabilities(spawned.initialize);
 
       const response = await this.runACPRequest(() =>
         this.connection!.newSession({
@@ -2282,8 +2287,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       const spawned = await this.spawnProcess();
       this.child = spawned.child;
       this.connection = spawned.connection;
-      this.agentCapabilities = spawned.initialize.agentCapabilities ?? null;
-      this.installSideChatFork();
+      this.installSessionCapabilities(spawned.initialize);
       this.sessionId = handle.sessionId;
       this.bootstrapThreadEventPending = true;
 
@@ -2423,12 +2427,14 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     const child = this.child;
     const failOnDisconnect = () => void this.failDisconnectedTurn(turnId, child);
     connection.signal.addEventListener("abort", failOnDisconnect, { once: true });
-    void connection
-      .prompt({
-        sessionId: this.sessionId,
-        messageId,
-        prompt: toACPContentBlocks(prompt),
-      })
+    const first = connection.prompt({
+      sessionId: this.sessionId,
+      messageId,
+      prompt: toACPContentBlocks(prompt),
+    });
+    this.antigravityTurn = this.steerActiveTurn ? new AntigravityAcpTurn() : undefined;
+    const result = this.antigravityTurn ? this.antigravityTurn.follow(first) : first;
+    void result
       .then((response) => {
         if (this.closed || this.retiringForInterrupt || this.activeForegroundTurnId !== turnId) {
           return;
@@ -2453,6 +2459,41 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       .finally(() => connection.signal.removeEventListener("abort", failOnDisconnect));
 
     return { turnId };
+  }
+
+  private async steerAntigravity(
+    prompt: AgentPromptInput,
+    options: SteerActiveTurnOptions,
+  ): Promise<SteerResult> {
+    const { connection, sessionId, antigravityTurn } = this;
+    if (
+      !antigravityTurn ||
+      !sessionId ||
+      !connection ||
+      connection.signal.aborted ||
+      this.activeInterrupt ||
+      this.activeForegroundTurnId !== options.expectedTurnId ||
+      extractPromptText(prompt).trimStart().startsWith("/")
+    ) {
+      return { status: "unavailable" };
+    }
+    if (this.pendingPermissions.size) {
+      if (options.clearPendingPermissions) return { status: "unavailable" };
+      throw new SteerBlockedError("Antigravity is waiting for a permission answer");
+    }
+    await antigravityTurn.steer(
+      () =>
+        this.runACPRequest(() =>
+          connection.prompt({
+            sessionId,
+            messageId: options.clientMessageId ?? randomUUID(),
+            prompt: toACPContentBlocks(prompt),
+          }),
+        ),
+      options.signal,
+    );
+    this.fallbackAssistantMessageId = null;
+    return { status: "accepted" };
   }
 
   // The SDK aborts the connection without rejecting the pending prompt, and before the child's
@@ -3258,6 +3299,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       return;
     }
     this.closed = true;
+    this.antigravityTurn?.close();
+    this.antigravityTurn = undefined;
     this.activeTurn?.resolveSettled();
     this.activeTurn = null;
 
@@ -3693,12 +3736,12 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
   }
 
-  /**
-   * Side chat: ACP `session/fork` creates the fork inside the live agent, and
-   * the returned session id is resumable through `session/load` or
-   * `session/resume`, which is what the resumed side-chat agent uses.
-   */
-  private installSideChatFork(): void {
+  private installSessionCapabilities(initialize: InitializeResponse): void {
+    this.agentCapabilities = initialize.agentCapabilities ?? null;
+    this.steerActiveTurn = supportsAntigravitySteering(initialize)
+      ? this.steerAntigravity
+      : undefined;
+    // Side chat resumes the fork's session ID through session/load or session/resume.
     if (this.agentCapabilities?.sessionCapabilities?.fork == null) {
       this.forkForSideChat = undefined;
       this.disposeSideChatFork = undefined;
@@ -4414,6 +4457,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private finishTurn(
     event: Extract<AgentStreamEvent, { type: "turn_completed" | "turn_failed" | "turn_canceled" }>,
   ): void {
+    this.antigravityTurn?.close();
+    this.antigravityTurn = undefined;
     this.pendingAssistantText = null;
     this.serializedTurnError = null;
     this.deliverTranslatedEvents(this.flushPendingUserMessage());

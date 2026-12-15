@@ -1552,10 +1552,6 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       const followUp = await daemon.sendHumanPrompt(lead.id, "Next task");
 
       worker.session.completeTurn("Work complete");
-      await expect
-        .poll(async () => (await daemon.delivery.list(lead.id)).items.length, { timeout: 10_000 })
-        .toBe(2);
-      await daemon.tickTimers();
       await until(() => lead.session.steers.length === 1);
       expect(parseAgentMessage(lead.session.steers[0]!)).toMatchObject({
         source: { kind: "agent-notification", agentId: worker.id, event: "finished" },
@@ -1607,8 +1603,6 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       expect(announced).toEqual([1, 2, 3]);
 
       workers[0]!.session.completeTurn("Done 1");
-      await until(() => daemon.delivery.hasPending(lead.id));
-      await daemon.tickTimers();
       await until(() => daemon.notificationsReceived(lead.session) === 1);
       await until(() => daemon.manager.getAgentWaitingOn(lead.id) === 2);
     } finally {
@@ -1702,7 +1696,7 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
     }
   });
 
-  test("reciprocal subscriptions settle when the lead finishes inside the notification window", async () => {
+  test("reciprocal subscriptions settle after an interim notice steers the running lead", async () => {
     const home = await mkdtemp(join(tmpdir(), "finish-reciprocal-steer-"));
     homes.push(home);
     const daemon = await openIntegratedDaemon(home, {
@@ -1748,27 +1742,18 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       });
 
       b.session.completeTurn("B done");
-      await until(() => daemon.delivery.hasPending(a.id));
-      expect(a.session.steers).toHaveLength(1);
+      await until(() => a.session.steers.length === 2);
+      expect(a.session.turns).toHaveLength(1);
+      expect(a.session.steers[1]).toContain("B done");
 
       a.session.completeTurn("A done");
-      await until(() => daemon.delivery.hasPending(b.id));
-      await daemon.tickTimers();
-
-      // Both notification-only turns start. Complete both turns cleanly without looping:
-      // A received an interim notice in turn 2 (while waiting on B) and receives the final notice in turn 3;
-      // B receives only the final notice in turn 2.
-      await until(() => a.session.turns.length === 2 && b.session.turns.length === 2);
-      a.session.completeTurn("A ack");
+      await until(() => b.session.turns.length === 2);
       b.session.completeTurn("B ack");
-      await until(() => daemon.delivery.hasPending(a.id));
-      await daemon.tickTimers();
-      await until(() => a.session.turns.length === 3);
-      a.session.completeTurn("A ack 2");
-      await daemon.tickTimers();
+      await until(() => a.session.turns.length === 2);
+      a.session.completeTurn("A ack");
 
       await expect.poll(async () => (await daemon.store.list()).length, { timeout: 3000 }).toBe(0);
-      expect(a.session.turns).toHaveLength(3);
+      expect(a.session.turns).toHaveLength(2);
       expect(b.session.turns).toHaveLength(2);
       expect(daemon.notificationsReceived(a.session)).toBe(2);
       expect(daemon.notificationsReceived(b.session)).toBe(1);
@@ -1829,13 +1814,9 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       });
 
       b.session.completeTurn("B waiting on bg");
-      await until(() => daemon.delivery.hasPending(a.id));
-      await daemon.tickTimers();
       await until(() => daemon.notificationsReceived(a.session) === 1);
       expect(a.session.turns).toHaveLength(1);
       a.session.completeTurn("A waiting on bg");
-      await until(() => daemon.delivery.hasPending(b.id));
-      await daemon.tickTimers();
       await until(
         () =>
           daemon.notificationsReceived(a.session) === 1 &&
@@ -1852,8 +1833,6 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       // Ending A's background work sends an interim notice while it still watches B.
       a.session.pendingWakeup = false;
       a.session.startAutonomousTurn("A bg done");
-      await until(() => daemon.delivery.hasPending(b.id));
-      await daemon.tickTimers();
       await until(
         () => daemon.notificationsReceived(b.session) === 2 && !daemon.manager.hasInFlightRun(b.id),
       );
@@ -1916,13 +1895,9 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       });
 
       c1.session.completeTurn("C1 finished turn 1");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
       await until(() => daemon.notificationsReceived(parent.session) === 1);
       expect(parent.session.turns).toHaveLength(1);
       parent.session.completeTurn("Parent finished turn 1");
-      await until(() => daemon.delivery.hasPending(c1.id));
-      await daemon.tickTimers();
       await until(
         () =>
           daemon.notificationsReceived(parent.session) === 1 &&
@@ -1970,18 +1945,12 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
         activeTurnBehavior: "queue",
       });
       child.session.completeTurn("Interim reply");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
-
       await until(() => daemon.notificationsReceived(parent.session) === 1);
       expect(parent.session.turns[0]!.prompt).toContain("It still has queued messages.");
       parent.session.completeTurn("Parent ack");
 
       await until(() => child.session.turns.length === 2);
       child.session.completeTurn("Final after human prompt");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
-
       await until(() => daemon.notificationsReceived(parent.session) === 2);
       expect(parent.session.turns[1]!.prompt).toContain("Final after human prompt");
       parent.session.completeTurn("Parent done");
@@ -1993,18 +1962,12 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       await daemon.tickTimers();
       await until(() => child.session.turns.length === 3);
       child.session.completeTurn("Spawned bg");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
-
       await until(() => daemon.notificationsReceived(parent.session) === 3);
       expect(parent.session.turns[2]!.prompt).toContain("background work that will wake it");
       parent.session.completeTurn("Parent ack bg");
 
       child.session.pendingWakeup = false;
       child.session.startAutonomousTurn("BG complete");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
-
       await until(() => daemon.notificationsReceived(parent.session) === 4);
       expect(parent.session.turns[3]!.prompt).toContain("BG complete");
       await expect.poll(async () => (await daemon.store.list()).length, { timeout: 3000 }).toBe(0);
@@ -2043,8 +2006,6 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
 
       // Middle finishes Turn 1 while mixed batch [notice, real prompt] is queued -> counts as queued messages.
       middle.session.completeTurn("Middle waiting on batch");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
       await until(() => daemon.notificationsReceived(parent.session) === 1);
       expect(parent.session.turns[0]!.prompt).toContain("queued messages");
       parent.session.completeTurn("Parent ack 1");
@@ -2063,8 +2024,6 @@ describe("reciprocal finish subscriptions and finish-notice origin tracking", ()
       // still count Sub as a delegate and report "still waiting" instead of Middle's final result.
       await until(() => !daemon.finishSubscriptions.hasPendingForCaller(middle.id));
       middle.session.completeTurn("Middle final after mixed batch");
-      await until(() => daemon.delivery.hasPending(parent.id));
-      await daemon.tickTimers();
       await until(() => daemon.notificationsReceived(parent.session) === 2);
       expect(parent.session.turns[1]!.prompt).toContain("Middle final after mixed batch");
       await expect.poll(async () => (await daemon.store.list()).length, { timeout: 3000 }).toBe(0);

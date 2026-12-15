@@ -124,6 +124,8 @@ Copilot custom agents are exposed through ACP session config, not the slash-comm
 
 ACP permission options are rendered as ordered actions and Paseo returns the selected option's exact `optionId`. Agents can therefore encode a single-choice question as multiple options of the same allow kind. Auto-accept does not resolve those chooser requests; they always wait for the user.
 
+For custom ACP profiles, the `Antigravity ACP Server` handshake enables steering from agy 1.5.31 onward. A concurrent `session/prompt` makes agy end the previous request while tools keep running. Only the last response ends the Paseo turn. Keep the same session and turn ID across these requests. Other ACP servers can reject concurrent prompts or cancel the original work, so their adapters keep the [queued delivery behavior](agent-lifecycle.md).
+
 ACP shims can own model discovery through `catalogModelResolver`; the shared client owns the probe
 process and refresh deadline. Keep vendor RPCs in the shim. Cursor uses
 `cursor/list_available_models` because switching models during discovery writes its saved CLI

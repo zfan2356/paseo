@@ -269,7 +269,12 @@ export type SteerResult =
 
 export interface SteerActiveTurnOptions extends AgentSteerOptions {
   expectedTurnId: string;
+  /** Release an admission waiting on the provider when cancellation targets this turn. */
+  signal?: AbortSignal;
 }
+
+/** The provider refused this input before accepting it and can retry after a permission answer. */
+export class SteerBlockedError extends Error {}
 
 export interface AgentUsage {
   inputTokens?: number;

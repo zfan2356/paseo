@@ -11,10 +11,11 @@ import type {
   QueuedProviderSwitch,
   UploadedFileAttachment,
 } from "@getpaseo/protocol/messages";
-import type {
-  AgentPromptContentBlock,
-  AgentPromptInput,
-  AgentTimelineItem,
+import {
+  SteerBlockedError,
+  type AgentPromptContentBlock,
+  type AgentPromptInput,
+  type AgentTimelineItem,
 } from "../agent-sdk-types.js";
 import { resolveAgentPrompt, type ResolvedAgentPrompt } from "../prompt-attachments.js";
 import { envelopeMessage, prepareAgentMessage, type AgentPromptSource } from "./envelope.js";
@@ -777,6 +778,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       await handBack(recipientId, messages);
       return "retry";
     }
+    if (error instanceof SteerBlockedError) {
+      // A permission answer can unblock this same turn. Keep the steer for the next queue check.
+      await handBack(recipientId, messages);
+      return "done";
+    }
     if (error instanceof AgentTurnBusyError) {
       await handBack(recipientId, messages);
       // A non-replacing steer that found a busy/non-steering turn drops its urgency so it
@@ -1060,9 +1066,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     if (insertIndex >= 0) inbox.messages.splice(insertIndex, 0, item);
     else inbox.messages.push(item);
     inbox.cancelTimer();
-    const batchesInQuietWindow =
-      item.source?.kind === "agent-notification" && item.urgency !== "interrupt";
-    if (item.urgency && !batchesInQuietWindow) {
+    if (item.urgency) {
       // A steer or an interrupt closes the window and releases at once without waiting for the
       // quiet spell; reserving its place now stops a later prompt from overtaking it.
       clearCap(inbox);
@@ -1084,7 +1088,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       inbox.messages.some((entry) => isQueued(entry) && entry.source === null);
     if (inbox.phase === "collecting" || (hasWaitingHuman && inbox.cancelCap)) return;
     // Keep `waiting` intact when a human prompt is waiting so turn end drains immediately, while
-    // still capping continuous finish reports at MAX_COLLECTING_MS.
+    // still capping continuous queued reports at MAX_COLLECTING_MS.
     if (!hasWaitingHuman) inbox.phase = "collecting";
     inbox.cancelCap = schedule(MAX_COLLECTING_MS, () => attempt(item.recipientId));
   }

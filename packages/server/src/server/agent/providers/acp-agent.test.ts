@@ -40,6 +40,7 @@ import {
 } from "./acp-agent.js";
 import { createIdleRuntimeCleanup } from "../idle-runtime-cleanup/index.js";
 import { AgentManager } from "../agent-manager.js";
+import { SteerBlockedError } from "../agent-sdk-types.js";
 import { StaleProviderSessionError } from "../stale-provider-session-error.js";
 import type { ProcessTerminator, TreeKillTarget } from "../../../utils/tree-kill.js";
 import {
@@ -66,7 +67,7 @@ import type {
 import { buildProviderRegistry } from "../provider-registry.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { buildStringCommandShellInvocation } from "../../../utils/string-command-shell.js";
-import { asInternals } from "../../test-utils/class-mocks.js";
+import { asInternals, createStub } from "../../test-utils/class-mocks.js";
 import * as spawnUtils from "../../../utils/spawn.js";
 
 describe("buildACPClientCapabilities", () => {
@@ -5202,6 +5203,241 @@ describe("ACPAgentSession initialization cleanup", () => {
     await expect(session.initializeResumedSession()).rejects.toThrow("session/load failed");
 
     expect(terminator.terminated).toContain(child);
+  });
+});
+
+describe("Antigravity ACP steering", () => {
+  async function openSession({
+    resume = false,
+    name = "Antigravity ACP Server",
+    version = "1.5.31",
+  } = {}) {
+    const controller = new AbortController();
+    const requests: Array<ReturnType<typeof Promise.withResolvers<PromptResponse>>> = [];
+    const prompt = vi.fn<ClientSideConnection["prompt"]>(() => {
+      const request = Promise.withResolvers<PromptResponse>();
+      requests.push(request);
+      return request.promise;
+    });
+    const cancel = vi.fn(async () => {});
+    const connection = createStub<ClientSideConnection>({
+      signal: controller.signal,
+      newSession: async () => ({ sessionId: "agy-session" }),
+      loadSession: async () => ({}),
+      prompt,
+      cancel,
+    });
+    const session = new ACPAgentSession(
+      { provider: "acp", cwd: tmpdir() },
+      {
+        provider: "acp",
+        defaultCommand: ["profile-wrapper"],
+        defaultModes: [],
+        logger: createTestLogger(),
+        capabilities: { supportsStreaming: true, supportsSessionPersistence: true },
+        handle: resume ? { provider: "acp", sessionId: "agy-session" } : undefined,
+        terminateProcess: new FakeTerminator().terminate,
+      },
+    );
+    vi.spyOn(
+      asInternals<{ spawnProcess(): Promise<SpawnedACPProcess> }>(session),
+      "spawnProcess",
+    ).mockResolvedValue({
+      child: createProbeChildStub(),
+      connection,
+      initialize: {
+        protocolVersion: PROTOCOL_VERSION,
+        agentInfo: { name, version },
+        agentCapabilities: { loadSession: true },
+      },
+    });
+    if (resume) await session.initializeResumedSession();
+    else await session.initializeNewSession();
+    const events: AgentStreamEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    return { session, events, requests, prompt, cancel, controller };
+  }
+
+  test.each([false, true])(
+    "three reports keep the original turn alive (resume=%s)",
+    async (resume) => {
+      const { session, events, requests, prompt, cancel } = await openSession({ resume });
+      const { turnId } = await session.startTurn("Delegate");
+      for (const [index, messageId] of ["R8", "R9", "R10"].entries()) {
+        const accepted = session.steerActiveTurn!(`${messageId} finished`, {
+          expectedTurnId: turnId,
+          clientMessageId: messageId,
+        });
+        expect(prompt).toHaveBeenLastCalledWith({
+          sessionId: "agy-session",
+          messageId,
+          prompt: [{ type: "text", text: `${messageId} finished` }],
+        });
+        requests[index]!.resolve({
+          stopReason: "end_turn",
+          usage: { inputTokens: 10, outputTokens: 2, cachedReadTokens: 3, totalTokens: 12 },
+        });
+        await expect(accepted).resolves.toEqual({ status: "accepted" });
+        expect(terminalEvents(events)).toEqual([]);
+        expect(await session.canStopRuntime()).toBe(false);
+      }
+      requests[3]!.resolve({
+        stopReason: "end_turn",
+        usage: { inputTokens: 7, outputTokens: 1, totalTokens: 8 },
+      });
+      await expect
+        .poll(() => terminalEvents(events))
+        .toEqual([
+          expect.objectContaining({
+            type: "turn_completed",
+            turnId,
+            usage: { inputTokens: 37, outputTokens: 7, cachedInputTokens: 9 },
+          }),
+        ]);
+      expect(events.filter((event) => event.type === "turn_started")).toHaveLength(1);
+      expect(prompt).toHaveBeenCalledTimes(4);
+      expect(cancel).not.toHaveBeenCalled();
+      await session.close();
+    },
+  );
+
+  test.each([{ name: "Other ACP Server" }, { version: "1.5.30" }])(
+    "keeps unverified ACP servers on queued delivery (%j)",
+    async (options) => {
+      const { session } = await openSession(options);
+      expect(session.steerActiveTurn).toBeUndefined();
+      await session.close();
+    },
+  );
+
+  test("rejects a stale turn and leaves a pending permission to the user", async () => {
+    const { session, prompt, requests, cancel } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    await expect(session.steerActiveTurn!("notice", { expectedTurnId: "old" })).resolves.toEqual({
+      status: "unavailable",
+    });
+    const permission = session.requestPermission({
+      sessionId: "agy-session",
+      toolCall: { toolCallId: "tool-1", title: "Write file", status: "pending" },
+      options: [{ optionId: "deny", name: "Deny", kind: "reject_once" }],
+    });
+    await expect(
+      session.steerActiveTurn!("notice", { expectedTurnId: turnId }),
+    ).rejects.toBeInstanceOf(SteerBlockedError);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    const [pending] = session.getPendingPermissions();
+    await session.respondToPermission(pending!.id, { behavior: "deny" });
+    await expect(permission).resolves.toEqual({
+      outcome: { outcome: "selected", optionId: "deny" },
+    });
+    const accepted = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+    requests[0]!.resolve({ stopReason: "end_turn" });
+    await expect(accepted).resolves.toEqual({ status: "accepted" });
+    const stopped = session.interrupt();
+    expect(cancel).toHaveBeenCalledExactlyOnceWith({ sessionId: "agy-session" });
+    requests[1]!.resolve({ stopReason: "cancelled" });
+    await stopped;
+    expect(await session.canStopRuntime()).toBe(true);
+    await session.close();
+  });
+
+  test("an ACP question race refuses only the new prompt and leaves the original running", async () => {
+    const { session, requests, events } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    const rejected = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+    requests[1]!.reject({
+      code: -32603,
+      message: "the running prompt is waiting for a permission or question answer",
+    });
+    await expect(rejected).rejects.toBeInstanceOf(SteerBlockedError);
+    expect(terminalEvents(events)).toEqual([]);
+    requests[0]!.resolve({ stopReason: "end_turn" });
+    await expect
+      .poll(() => terminalEvents(events))
+      .toEqual([expect.objectContaining({ type: "turn_completed", turnId })]);
+    await session.close();
+  });
+
+  test("a prompt rejection in the same read as end_turn wins over the apparent handoff", async () => {
+    const { session, events, requests } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    const accepted = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+    requests[0]!.resolve({ stopReason: "end_turn" });
+    requests[1]!.reject({
+      code: -32603,
+      message: "the running prompt is waiting for a permission or question answer",
+    });
+    await expect(accepted).rejects.toBeInstanceOf(SteerBlockedError);
+    await expect
+      .poll(() => terminalEvents(events))
+      .toEqual([expect.objectContaining({ type: "turn_completed", turnId })]);
+    await session.close();
+  });
+
+  test("a delayed handoff retains the original dispatch until confirmed", async () => {
+    const { session, events, requests, prompt } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const accepted = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+      const check = expect(accepted).resolves.toEqual({ status: "accepted" });
+      await vi.advanceTimersByTimeAsync(10_000);
+      requests[0]!.resolve({ stopReason: "end_turn" });
+      await check;
+      expect(terminalEvents(events)).toEqual([]);
+      expect(prompt).toHaveBeenCalledTimes(2);
+      requests[1]!.resolve({ stopReason: "end_turn" });
+    } finally {
+      vi.useRealTimers();
+      await session.close();
+    }
+  });
+
+  test("a cancelled prompt cannot acknowledge an in-flight report", async () => {
+    const { session, events, requests } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    const accepted = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+    requests[0]!.resolve({ stopReason: "cancelled" });
+    await expect(accepted).rejects.toThrow("before the prompt handoff");
+    requests[1]!.resolve({ stopReason: "end_turn" });
+    await expect
+      .poll(() => terminalEvents(events))
+      .toEqual([expect.objectContaining({ type: "turn_canceled", turnId })]);
+    await session.close();
+  });
+
+  test("Stop during handoff still cancels the newest underlying prompt", async () => {
+    const { session, events, requests, cancel } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    const stop = new AbortController();
+    const accepted = session.steerActiveTurn!("notice", {
+      expectedTurnId: turnId,
+      signal: stop.signal,
+    });
+    stop.abort();
+    await expect(accepted).rejects.toMatchObject({ name: "AbortError" });
+    requests[0]!.resolve({ stopReason: "end_turn" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const stopped = session.interrupt();
+    requests[1]!.resolve({ stopReason: "cancelled" });
+    await stopped;
+    expect(cancel).toHaveBeenCalledExactlyOnceWith({ sessionId: "agy-session" });
+    expect(terminalEvents(events)).toEqual([
+      expect.objectContaining({ type: "turn_canceled", turnId }),
+    ]);
+    await session.close();
+  });
+
+  test("transport loss releases an unacknowledged steer and fails the turn once", async () => {
+    const { session, events, controller } = await openSession();
+    const { turnId } = await session.startTurn("Work");
+    const accepted = session.steerActiveTurn!("notice", { expectedTurnId: turnId });
+    controller.abort();
+    await expect(accepted).rejects.toThrow("before the prompt handoff");
+    expect(terminalEvents(events)).toEqual([
+      expect.objectContaining({ type: "turn_failed", turnId }),
+    ]);
+    await session.close();
   });
 });
 

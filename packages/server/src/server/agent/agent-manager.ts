@@ -1371,6 +1371,7 @@ export class AgentManager {
   private readonly sessionEventTails = new Map<string, Promise<void>>();
   private readonly sessionEventQueues = new Map<string, SessionEventQueueItem[]>();
   private readonly steerEventBarriers = new Map<string, SteerEventBarrier>();
+  private readonly steerControllers = new WeakMap<TrackedAgentRun, AbortController>();
   private readonly foregroundMutationTails = new Map<string, Promise<void>>();
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
@@ -5983,10 +5984,11 @@ export class AgentManager {
     if (!expectedTurnId || !agent.session.steerActiveTurn) {
       return { status: "unavailable" };
     }
-    const result = await this.runSteerAdmission(agent, expectedTurnId, async () => {
+    const result = await this.runSteerAdmission(agent, expectedTurnId, async (signal) => {
       const admission = await agent.session.steerActiveTurn!(prompt, {
         ...toProviderSteerOptions(options),
         expectedTurnId,
+        signal,
       });
       if (admission.status === "accepted") {
         if (!isNotificationOnlyPrompt(prompt)) {
@@ -6029,10 +6031,11 @@ export class AgentManager {
     }
 
     const result = agent.session.steerActiveTurn
-      ? await this.runSteerAdmission(agent, expectedTurnId, async () => {
+      ? await this.runSteerAdmission(agent, expectedTurnId, async (signal) => {
           const admission = await agent.session.steerActiveTurn!(prompt, {
             ...toProviderSteerOptions(options),
             expectedTurnId,
+            signal,
           });
           if (admission.status === "accepted") {
             if (!isNotificationOnlyPrompt(prompt)) {
@@ -6089,8 +6092,12 @@ export class AgentManager {
   private async runSteerAdmission<T>(
     agent: ActiveManagedAgent,
     expectedTurnId: string,
-    operation: () => Promise<T>,
+    operation: (signal?: AbortSignal) => Promise<T>,
   ): Promise<T> {
+    // Register before entering the foreground lane so Stop also reaches a steer waiting to enter.
+    const run = this.runs.getRun(agent.id);
+    const controller = run && (this.steerControllers.get(run) ?? new AbortController());
+    if (run && controller) this.steerControllers.set(run, controller);
     return this.runForegroundMutation(agent.id, async () => {
       await this.drainSessionEvents(agent.id);
       this.agentStreamCoalescer.flushFor(agent.id);
@@ -6099,7 +6106,7 @@ export class AgentManager {
       const barrier: SteerEventBarrier = { events: [] };
       this.steerEventBarriers.set(agent.id, barrier);
       try {
-        return await operation();
+        return await operation(controller?.signal);
       } finally {
         if (this.steerEventBarriers.get(agent.id) === barrier) {
           this.steerEventBarriers.delete(agent.id);
@@ -6454,6 +6461,16 @@ export class AgentManager {
     return null;
   }
 
+  private abortSteering(
+    run: TrackedAgentRun | null,
+    turnId: string | null,
+    expectedTurnId?: string,
+  ): void {
+    if (!run || (expectedTurnId !== undefined && expectedTurnId !== turnId)) return;
+    this.steerControllers.get(run)?.abort();
+    this.steerControllers.delete(run);
+  }
+
   private async cancelRun(
     agentId: string,
     cause: RunCancellationCause,
@@ -6462,6 +6479,8 @@ export class AgentManager {
     const run = this.runs.getRun(agentId);
     const agent = this.requireSessionAgent(agentId);
     const turnId = agent.activeForegroundTurnId ?? agent.activeTurnId;
+    // Cancellation shares the foreground lane with steering. Wake a blocked admission first.
+    this.abortSteering(run, turnId, expectedTurnId);
     const stopRun = cause === "stop" && agent.session.forceInterrupt ? run : null;
     const existing = stopRun && this.activeStopCancellations.get(stopRun);
     // A retry cannot queue behind the interrupt it is supposed to rescue.

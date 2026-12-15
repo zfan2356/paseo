@@ -2579,6 +2579,52 @@ test("keeps one assistant message whole when a steer lands between its chunks", 
   }
 });
 
+test("only a Stop for the current turn releases a steer waiting for confirmation", async () => {
+  const entered = deferred<AbortSignal>();
+  class BlockedSteerSession extends SteeringTestSession {
+    override async steerActiveTurn(
+      _prompt: AgentPromptInput,
+      options: import("./agent-sdk-types.js").SteerActiveTurnOptions,
+    ): Promise<never> {
+      const signal = options.signal!;
+      entered.resolve(signal);
+      return new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+  }
+  const session = new BlockedSteerSession({ provider: "codex", cwd: process.cwd() });
+  const client = new (class extends TestAgentClient {
+    override async createSession(): Promise<AgentSession> {
+      return session;
+    }
+  })();
+  const manager = new AgentManager({ clients: { codex: client }, logger });
+  const agent = await manager.createAgent({ provider: "codex", cwd: tmpdir() }, undefined, {
+    workspaceId: undefined,
+  });
+  try {
+    const run = drainAsyncGenerator(manager.streamAgent(agent.id, "work"));
+    await manager.waitForAgentRunStart(agent.id);
+    const steer = manager.steerOrReplaceActiveTurn(agent.id, "report", { allowReplace: false });
+    const signal = await entered.promise;
+    const stale = manager.cancelAgentRunIfTurnMatches(agent.id, "previous");
+    expect(signal.aborted).toBe(false);
+    const stopped = manager.cancelAgentRunIfTurnMatches(agent.id, "active-turn-1");
+    await expect(steer).rejects.toMatchObject({ name: "AbortError" });
+    await expect(stale).resolves.toMatchObject({ status: "turn_mismatch" });
+    await expect(stopped).resolves.toEqual({
+      status: "cancelled",
+      cancelledTurnId: "active-turn-1",
+    });
+    await run;
+    expect(session.interruptCount).toBe(1);
+    expect(session.startCount).toBe(1);
+  } finally {
+    await manager.closeAgent(agent.id);
+  }
+});
+
 test("orders a concurrent replacement after a pending accepted steer", async () => {
   const entered = deferred<void>();
   const release = deferred<void>();

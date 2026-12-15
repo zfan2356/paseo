@@ -13,13 +13,15 @@ On November 6, 2026 the user requested compact, expandable reports and a combine
 presentation for an adjacent report and completion notification.
 On December 12, 2026 the user asked to receive completion reports during long
 turns after two reports waited nearly an hour for the parent to finish.
+On December 15, three successive reviews waited in a Gemini parent's queue.
+The user wanted each result delivered as soon as the reviewer finished.
 
 ## Design
 
 - The fork queues ordinary agent prompts by default. Automatic finish reports
-  follow upstream's `steer` policy so the parent can use a result in the same
-  turn. See [agent lifecycle](../docs/agent-lifecycle.md) for batching and
-  providers that require delivery at the next turn.
+  steer immediately, including during a tool call in a supported Antigravity ACP
+  profile. The parent keeps its current turn and any queued human follow-ups.
+  See [agent lifecycle](../docs/agent-lifecycle.md) for delivery and retries.
 - Upstream owns authenticated provenance and provider history.
   The client groups received reports after plugin transforms, without changing
   canonical rows, prompts, notifications or stored context.

@@ -10,7 +10,7 @@ import {
   parseAgentMessages,
   type AgentMessageQueueStore,
 } from "./index.js";
-import type { AgentPromptInput } from "../agent-sdk-types.js";
+import { SteerBlockedError, type AgentPromptInput } from "../agent-sdk-types.js";
 
 function createClock() {
   let now = 0;
@@ -3409,38 +3409,34 @@ test("a direct prompt while idle with a Stop-held queue runs alone, unpauses the
   await recipient.delivery.close();
 });
 
-test("parallel finish notifications with activeTurnBehavior steer batch within the 2-second quiet window into one steer", async () => {
-  const recipient = createRecipient();
-  const child1 = await recipient.delivery.enqueue({
-    recipientId: "recipient",
-    messageId: "finish-1",
-    source: { kind: "agent-notification", agentId: "c1", title: "Child 1", event: "finished" },
-    text: "Child 1 finished",
-    activeTurnBehavior: "steer",
-  });
-  await recipient.tick(1000);
-  expect(recipient.sent).toEqual([]);
-
-  const child2 = await recipient.delivery.enqueue({
-    recipientId: "recipient",
-    messageId: "finish-2",
-    source: { kind: "agent-notification", agentId: "c2", title: "Child 2", event: "finished" },
-    text: "Child 2 finished",
-    activeTurnBehavior: "steer",
-  });
-  await recipient.tick(1999);
-  expect(recipient.sent).toEqual([]);
-
-  await recipient.tick(1);
-  await Promise.all([
-    expect(child1.dispatched).resolves.toBe("turn_started"),
-    expect(child2.dispatched).resolves.toBe("turn_started"),
-  ]);
-  expect(recipient.sent).toEqual([
-    { ids: ["finish-1", "finish-2"], behavior: "steer", idleOnly: false, mode: undefined },
-  ]);
-  await recipient.delivery.close();
-});
+test.each([true, false])(
+  "finish steers dispatch individually without advancing the clock (running=%s)",
+  async (running) => {
+    const recipient = createRecipient({ running });
+    const receipts = await Promise.all(
+      ["R8", "R9", "R10"].map((agentId) =>
+        recipient.delivery.enqueue({
+          recipientId: "recipient",
+          messageId: agentId,
+          source: { kind: "agent-notification", agentId, event: "finished" },
+          text: `${agentId} finished`,
+          activeTurnBehavior: "steer",
+        }),
+      ),
+    );
+    await recipient.settle();
+    expect(recipient.sent.map(({ ids, behavior }) => ({ ids, behavior }))).toEqual([
+      { ids: ["R8"], behavior: "steer" },
+      { ids: ["R9"], behavior: "steer" },
+      { ids: ["R10"], behavior: "steer" },
+    ]);
+    await Promise.all(receipts.map((receipt) => receipt.dispatched));
+    await recipient.endTurn();
+    await recipient.tick(10_000);
+    expect(recipient.ids()).toEqual(["R8", "R9", "R10"]);
+    await recipient.delivery.close();
+  },
+);
 
 test("agent and finish steers never sweep human-queued items ahead of them while still carrying earlier agent-queued items", async () => {
   const recipient = createRecipient();
@@ -3465,7 +3461,7 @@ test("agent and finish steers never sweep human-queued items ahead of them while
     activeTurnBehavior: "steer",
   });
 
-  await recipient.tick(2000);
+  await recipient.settle();
   await Promise.all([
     expect(agentQueued.dispatched).resolves.toBe("turn_started"),
     expect(finishSteer.dispatched).resolves.toBe("turn_started"),
@@ -3510,6 +3506,46 @@ test("a non-steering provider keeps agent and finish steers queued until turn en
     { ids: ["finish-acp"], behavior: "steer", idleOnly: true, mode: undefined },
   ]);
   await recipient.delivery.close();
+});
+
+test("an unanswered question keeps a finish steer pending until the provider can take it", async () => {
+  const clock = createClock();
+  let blocked = true;
+  const received: string[] = [];
+  const delivery = createAgentMessageDelivery({
+    store: createMemoryAgentMessageQueueStore(),
+    schedule: clock.schedule,
+    isRunning: () => true,
+    canSteer: () => true,
+    dispatch: async (request) => {
+      expect(request.replaceRunning).toBe(false);
+      expect(request.admit()).toBe(true);
+      if (blocked) throw new SteerBlockedError("Question pending");
+      received.push(...request.messageIds);
+      return "steered";
+    },
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const notice = await delivery.enqueue({
+    recipientId: "parent",
+    messageId: "finish",
+    source: { kind: "agent-notification", agentId: "worker", event: "finished" },
+    text: "Done",
+    activeTurnBehavior: "steer",
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(await delivery.list("parent")).toMatchObject({
+    held: false,
+    items: [{ id: "finish", state: "queued", urgency: "steer" }],
+  });
+  blocked = false;
+  clock.advance(2000);
+  await expect(notice.dispatched).resolves.toBe("steered");
+  expect(received).toEqual(["finish"]);
+  expect(delivery.hasPending("parent")).toBe(false);
+  await delivery.close();
 });
 
 test("deliver preserves queued batches across AgentTurnBusyError on steer and transient AbortError / RPC errors", async () => {
@@ -3688,7 +3724,7 @@ test("agent interrupt leaves human-queued messages intact while interrupting the
   await recipient.delivery.close();
 });
 
-test("finish notice after waiting human message does not demote phase to collecting or overtake human order on idle", async () => {
+test("a queued finish notice preserves human order when the recipient becomes idle", async () => {
   const clock = createClock();
   let running = true;
   let notifyTurnEnd: ((recipientId: string) => void) | undefined;
@@ -3726,7 +3762,7 @@ test("finish notice after waiting human message does not demote phase to collect
     source: { kind: "agent-notification", agentId: "worker", event: "finished" },
     text: "Worker finished",
     sessionMode: "bypassPermissions",
-    activeTurnBehavior: "steer",
+    activeTurnBehavior: "queue",
   });
 
   // Turn ends 200ms later (well before the 2s quiet window): human-q1 dispatches immediately,
@@ -3811,7 +3847,7 @@ test("sendDirect clears lingering held flags even when post-Stop queued activity
   await recipient.delivery.close();
 });
 
-test("finish notices under a waiting human message still honor the 10-second collecting cap", async () => {
+test("a waiting human message stays queued during a continuous stream of finish steers", async () => {
   const clock = createClock();
   const sent: Array<{ ids: readonly string[]; behavior: string; idleOnly: boolean }> = [];
   const delivery = createAgentMessageDelivery({
@@ -3839,8 +3875,6 @@ test("finish notices under a waiting human message still honor the 10-second col
     activeTurnBehavior: "queue",
   });
 
-  // Enqueue finish notices every 1.5s while the turn stays running: the 2s quiet timer keeps
-  // resetting, so only the 10s collecting cap releases them into the running turn.
   const finishIds: string[] = [];
   for (let i = 0; i < 7; i++) {
     const id = `finish-${i + 1}`;
@@ -3852,17 +3886,11 @@ test("finish notices under a waiting human message still honor the 10-second col
       text: `Worker ${i + 1} finished`,
       activeTurnBehavior: "steer",
     });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(sent[i]).toEqual({ ids: [id], behavior: "steer", idleOnly: false });
     clock.advance(1500);
   }
-  await new Promise<void>((resolve) => setImmediate(resolve));
-
-  expect(sent).toEqual([
-    {
-      ids: finishIds,
-      behavior: "steer",
-      idleOnly: false,
-    },
-  ]);
+  expect(sent.flatMap(({ ids }) => ids)).toEqual(finishIds);
   expect((await delivery.list("parent")).items.map((item) => item.id)).toEqual(["human-q1"]);
 
   await delivery.close();
