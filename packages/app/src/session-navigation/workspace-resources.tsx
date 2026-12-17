@@ -8,8 +8,12 @@ import { useTranslation } from "react-i18next";
 import PanelsTopLeft from "lucide-react-native/icons/panels-top-left";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { AdaptiveModalSheet, FULL_SHEET_SNAP_POINTS } from "@/components/adaptive-modal-sheet";
-import { SidebarModelProvider, useSidebarListModel } from "@/components/sidebar/sidebar-model";
-import { SidebarWorkspaceList } from "@/components/sidebar-workspace-list";
+import {
+  SidebarModelProvider,
+  SidebarWorkspaceList,
+  SidebarWorkspaceSwitchProvider,
+} from "@/components/sidebar/workspaces";
+import { useWorkspaceSwitchCommand } from "@/mobile-panels/switch-cover";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { iconButtonChromeGlyphSize } from "@/components/ui/icon-button-chrome";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -18,7 +22,6 @@ const ResourceIcon = withUnistyles(PanelsTopLeft);
 const iconProps = (theme: import("@/styles/theme").Theme) => ({
   color: theme.colors.foregroundMuted,
 });
-const EMPTY_SHORTCUTS = new Map<string, number>();
 
 export function WorkspaceResourcesButton({
   testID = "workspace-resources-open",
@@ -55,6 +58,7 @@ export function WorkspaceResourcesSheet({ onClose }: { onClose(): void }) {
       header={header}
       snapPoints={FULL_SHEET_SNAP_POINTS}
       scrollable={false}
+      desktopHeight={520}
       bodyStyle={styles.body}
       testID="workspace-resources-sheet"
     >
@@ -66,15 +70,22 @@ export function WorkspaceResourcesSheet({ onClose }: { onClose(): void }) {
 }
 
 function WorkspaceResourceList({ onClose }: { onClose(): void }) {
-  const model = useSidebarListModel();
   const compact = useIsCompactFormFactor();
   const openProject = useOpenAddProject();
   const addProject = useCallback(() => openProject(), [openProject]);
   const importSession = useImportSession();
-  const openWorkspace = useCallback(() => {
-    usePanelStore.getState().showMobileAgent();
-    onClose();
-  }, [onClose]);
+  const baseSwitchCommand = useWorkspaceSwitchCommand();
+  const switchCommand = useMemo(
+    () => ({
+      ...baseSwitchCommand,
+      openWorkspace: (destination: Parameters<typeof baseSwitchCommand.openWorkspace>[0]) => {
+        usePanelStore.getState().showMobileAgent();
+        onClose();
+        baseSwitchCommand.openWorkspace(destination);
+      },
+    }),
+    [baseSwitchCommand, onClose],
+  );
   return (
     <View style={styles.fill} testID="workspace-resource-list">
       {compact ? (
@@ -82,23 +93,9 @@ function WorkspaceResourceList({ onClose }: { onClose(): void }) {
           <SidebarDisplayPreferencesMenu />
         </View>
       ) : null}
-      <SidebarWorkspaceList
-        collapsedProjectKeys={model.collapsedProjectKeys}
-        onToggleProjectCollapsed={model.toggleProjectCollapsed}
-        shortcutIndexByWorkspaceKey={EMPTY_SHORTCUTS}
-        groupMode={model.groupMode}
-        workspaceGroups={model.workspaceGroups}
-        projectIconTargets={model.projectIconTargets}
-        pinnedGroups={model.pinnedGroups}
-        projects={model.projects}
-        hasProjectsBeforeFilter={model.hasProjectsBeforeFilter}
-        hasActiveProjectFilter={model.resolvedProjectFilters.length > 0}
-        entriesStore={model.entriesStore}
-        workspaceEntriesByKey={model.workspaceEntriesByKey}
-        onWorkspacePress={openWorkspace}
-        onAddProject={addProject}
-        onImportSession={importSession.open}
-      />
+      <SidebarWorkspaceSwitchProvider value={switchCommand}>
+        <SidebarWorkspaceList onAddProject={addProject} onImportSession={importSession.open} />
+      </SidebarWorkspaceSwitchProvider>
       {importSession.sheet}
     </View>
   );

@@ -25,11 +25,12 @@ const filesPanelPresentation = {
 
 function FilesPanel() {
   const { t } = useTranslation();
-  const { serverId, workspaceId, target, openPreferredTarget, openTargetToSide } = usePaneContext();
+  const { workspace, target, openPreferredTarget, openTargetToSide } = usePaneContext();
+  const { serverId, workspaceId } = workspace;
   const defaultRoot = useWorkspaceDirectory(serverId, workspaceId);
   const selection = useSessionDirectoryTarget();
   const { directory, sessionAgentId } = selection;
-  const { addFile, canAddToChat } = useAddFileToChat({ serverId, workspaceId, directory });
+  const { addFile, canAddToChat } = useAddFileToChat(workspace, { directory });
   invariant(target.kind === "files", "FilesPanel requires files target");
   const workspaceRoot = directory ?? defaultRoot;
   const onOpenFile = useCallback(
@@ -66,8 +67,7 @@ function FilesPanel() {
         </Text>
       ) : null}
       <FileExplorerPane
-        serverId={serverId}
-        workspaceId={workspaceId}
+        workspace={workspace}
         sessionAgentId={sessionAgentId}
         workspaceRoot={workspaceRoot}
         onOpenFile={onOpenFile}

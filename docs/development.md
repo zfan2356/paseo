@@ -427,7 +427,7 @@ npm run measure:agent-tools --workspace=@getpaseo/server
 
 The command reports compact JSON bytes, estimated tokens, field totals, largest
 tools, and the browser-tools delta. It defaults to the agent-scoped catalog; use
-`-- --scope=top-level` for the unaffiliated `/mcp/agents` shape and `-- --json`
+`-- --scope=top-level` for the top-level catalog and `-- --json`
 for machine-readable output.
 
 ## Worktree starting refs
@@ -541,7 +541,7 @@ Or persist it in `config.json`:
 }
 ```
 
-When enabled, opening the daemon HTTP origin (for example `http://localhost:6767/`) serves the web app. The same HTTP server continues to serve `/api/*`, `/mcp/*`, `/public/*`, and the WebSocket upgrade. Static files load without daemon bearer auth; API and WebSocket calls still enforce auth.
+When enabled, opening the daemon HTTP origin (for example `http://localhost:6767/`) serves the web app. The same HTTP server continues to serve `/api/*`, `/mcp/*`, and the WebSocket upgrade. Static files load without daemon bearer auth; API and WebSocket calls still enforce auth.
 
 The served app auto-bootstraps a connection to the same origin, so opening `http://localhost:6767/` directly usually skips the Add Host step.
 
@@ -679,6 +679,19 @@ npm run cli -- agent receipt <id> <stable-id> --json
 ```
 
 `--if-idle` fails with `agent_busy` instead of steering or interrupting an active turn. It requires `--message-id`, which ordinary sends also accept; reuse the same ID across retries. A host without idle-only support reports `DAEMON_UPDATE_REQUIRED`; the command never falls back to a normal send. `agent receipt` reads the same stable ID without redelivering; see [Sending messages](../public-docs/cli.md#sending-messages) and [delivery receipt lookup](agent-lifecycle.md#delivery-receipt-lookup).
+
+`attach <id> --json` (or `--format json` / `-o json`, including `agent attach`)
+streams compact NDJSON: one full received timeline item per line, first all
+projected history, then live items until SIGINT, SIGTERM, or a closed stdout reader.
+Empty history emits no stdout. Non-timeline events such as permission requests
+are excluded; use `permit ls` for pending permissions. For a finite snapshot,
+use `logs <id> --json`, which emits `{agentId, items}`.
+
+Attach notices and diagnostics go to stderr in JSON mode; keep stderr separate
+when parsing stdout. History is projected and live items can be fragments or
+updates. The stream is not gap-free or exactly-once: replacement invalidates
+earlier output, and reconnection may miss events. Watch stderr for these notices
+and use `logs --json` for a fresh snapshot after a discontinuity.
 
 Use the global `--host` option to point the CLI at a different daemon:
 

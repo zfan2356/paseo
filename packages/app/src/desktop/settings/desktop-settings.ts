@@ -184,7 +184,7 @@ function parseDesktopSettings(raw: unknown): DesktopSettings {
     menuBarQuota: MenuBarQuotaPreferenceSchema.catch(() => ({ ...DEFAULT_MENU_BAR_QUOTA })).parse(
       record.menuBarQuota,
     ),
-    releaseChannel: record.releaseChannel === "beta" ? "beta" : "stable",
+    releaseChannel: record.releaseChannel === "nightly" ? "nightly" : "stable",
     updates: {
       mode: parseUpdateMode(updates.mode),
     },

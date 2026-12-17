@@ -16,9 +16,10 @@ import {
 } from "@/components/ui/icon-button-chrome";
 import {
   HEADER_INNER_HEIGHT,
-  HEADER_INNER_HEIGHT_MOBILE,
+  compactHeaderInnerHeight,
   HEADER_TOP_PADDING_MOBILE,
 } from "@/constants/layout";
+import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import { WindowChromeSafeArea } from "@/utils/desktop-window";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { useTopBand } from "@/window-layout";
@@ -48,9 +49,10 @@ interface CompactHeaderProps {
  * The phone header: the navigation button and the screen's actions sit in islands, with the title
  * left-aligned between them. Neither the header nor its islands draw a background, so it reads the
  * same in flow and floating over content (see `FloatingHeaderLayout`, whose fade gives the icons
- * contrast). Its height matches the old flat header, so anything
- * offset by the header height still lines up. In a window's top band it takes the top bar's
- * place, like the full header. The column hosting it reserves any window-chrome corner it owns.
+ * contrast). The mobile row height comes from the window font scale, the same value the shell
+ * layout reserves for it.
+ * In a window's top band it takes the top bar's place, like the full header. The column hosting
+ * it reserves any window-chrome corner it owns.
  */
 export function CompactHeader({
   navigation,
@@ -64,6 +66,7 @@ export function CompactHeader({
   testID,
 }: CompactHeaderProps) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useViewportSnapshot();
   const inTopBand = useTopBand() !== null;
   const usesTitlebarHeight = inTopBand || inDesktopTitlebar;
   const rootStyle = useMemo(
@@ -85,7 +88,9 @@ export function CompactHeader({
           <View style={rootStyle} dataSet={MATERIAL_SLOTS.header} testID={testID}>
             <View
               style={[
-                usesTitlebarHeight ? styles.titlebarRow : styles.row,
+                usesTitlebarHeight
+                  ? styles.titlebarRow
+                  : [styles.row, { height: compactHeaderInnerHeight(fontScale) }],
                 inDesktopTitlebar && styles.desktopTitlebarDividerSpace,
               ]}
             >
@@ -114,7 +119,9 @@ function CompactHeaderTitle({
   title,
   titleTestID,
   subtitle,
-}: Pick<CompactHeaderProps, "title" | "titleTestID" | "subtitle"> & { loading: boolean }) {
+}: Pick<CompactHeaderProps, "title" | "titleTestID" | "subtitle"> & {
+  loading: boolean;
+}) {
   if (loading) {
     return <View style={styles.titleSkeleton} />;
   }
@@ -166,7 +173,6 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[3],
   },
   row: {
-    height: HEADER_INNER_HEIGHT_MOBILE,
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[2],

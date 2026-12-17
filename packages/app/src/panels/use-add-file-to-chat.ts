@@ -5,39 +5,31 @@ import { createWorkspaceFileAttachment } from "@/attachments/workspace-file";
 import { resolveFocusedChatTarget } from "@/composer/focused-chat-target";
 import { useDraftStore } from "@/stores/draft-store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
-import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import type { WorkspaceRef } from "@/workspace/ref";
 
-export function useAddFileToChat(input: {
-  serverId: string;
-  workspaceId?: string | null;
-  directory?: string;
-}) {
-  const workspaceKey = input.workspaceId
-    ? buildWorkspaceTabPersistenceKey({ serverId: input.serverId, workspaceId: input.workspaceId })
-    : null;
-  const layout = useWorkspaceLayoutStore((state) =>
-    workspaceKey ? state.layoutByWorkspace[workspaceKey] : undefined,
-  );
+export function useAddFileToChat(workspace: WorkspaceRef, options?: { directory?: string }) {
+  const layout = useWorkspaceLayoutStore((state) => state.layoutByWorkspace[workspace.key]);
   const focusedChat = useMemo(
-    () => resolveFocusedChatTarget({ serverId: input.serverId, layout }),
-    [input.serverId, layout],
+    () => resolveFocusedChatTarget({ serverId: workspace.serverId, layout }),
+    [layout, workspace.serverId],
   );
+  const directory = options?.directory;
   const addFile = useCallback(
     async (filePath: string) => {
-      if (!focusedChat || !workspaceKey) {
+      if (!focusedChat) {
         return;
       }
       await useDraftStore.getState().attachWorkspaceFile({
         draftKey: focusedChat.draftKey,
         attachment: createWorkspaceFileAttachment({
-          path: input.directory
-            ? buildAbsoluteExplorerPath({ workspaceRoot: input.directory, entryPath: filePath })
+          path: directory
+            ? buildAbsoluteExplorerPath({ workspaceRoot: directory, entryPath: filePath })
             : filePath,
         }),
       });
-      revealWorkspaceTab(workspaceKey, focusedChat.tabId);
+      revealWorkspaceTab(workspace.key, focusedChat.tabId);
     },
-    [focusedChat, workspaceKey, input.directory],
+    [focusedChat, workspace.key, directory],
   );
   return { addFile, canAddToChat: focusedChat !== null };
 }

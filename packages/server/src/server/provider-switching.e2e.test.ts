@@ -940,7 +940,7 @@ describe("Provider switching with the daemon message queue", () => {
     expect(promptsOn(claude).join("\n")).not.toContain("Report M2");
   });
 
-  it("drains a Stop-held prompt on the source once before switching", async () => {
+  it("drains a Stop-held prompt on the source once before switching with the target options", async () => {
     const chat = await startClaudeChat();
     const { client, agentId, claude, codex, promptsOn, queuedIds } = chat;
     await chat.startLongClaudeTurn();
@@ -972,6 +972,7 @@ describe("Provider switching with the daemon message queue", () => {
           provider: "codex",
           text: "Carry on here",
           messageId: "msg-carry",
+          providerOptions: { plan_mode: true },
         }),
       ).resolves.toMatchObject({ deliveryStatus: "queued" });
       await vi.waitFor(() =>
@@ -999,6 +1000,9 @@ describe("Provider switching with the daemon message queue", () => {
     expect(renderProviderPromptText(prompt.filter((block) => block !== context))).toBe(
       "Carry on here",
     );
+    expect(daemon!.daemon.agentManager.getAgent(agentId)?.config.providerOptions).toEqual({
+      plan_mode: true,
+    });
 
     const timeline = await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 50 });
     expect(

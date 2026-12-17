@@ -39,7 +39,8 @@ const WORKTREE_ICON = <ThemedGitBranch size={16} uniProps={mutedColorMapping} />
 const REMOVE_ICON = <ThemedUnlink size={16} uniProps={mutedColorMapping} />;
 
 export function useSessionDirectoryTarget() {
-  const { serverId, workspaceId, target } = usePaneContext();
+  const { workspace, target } = usePaneContext();
+  const { serverId, workspaceId } = workspace;
   const { t } = useTranslation();
   const scope = directoryTargetScope(target);
   const client = useHostRuntimeClient(serverId);
@@ -60,7 +61,10 @@ export function useSessionDirectoryTarget() {
           ? session.agents.get(savedKey.slice(serverId.length + 1))
           : undefined;
         selected = [focused, saved, ...visibleSessionAgents(session.agents)].find(
-          (candidate) => candidate?.workspaceId === workspaceId && !candidate.archivedAt,
+          (candidate) =>
+            candidate !== undefined &&
+            candidate.workspaceId === workspaceId &&
+            !candidate.archivedAt,
         );
       }
       return {

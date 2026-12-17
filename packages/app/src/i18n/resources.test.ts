@@ -105,7 +105,7 @@ const pullRequestPanelSources = [
   "git/pull-request-panel/pane.tsx",
   "git/pull-request-panel/data.ts",
   "git/pull-request-panel/checks-section.tsx",
-  "components/sidebar/sidebar-status-list.tsx",
+  "components/sidebar/workspaces/internal/sidebar-header.tsx",
 ] as const;
 const untranslatedPullRequestPanelLabels = [
   "Activity",
@@ -348,6 +348,14 @@ describe("translation resources", () => {
     expect(fr.sidebar.display.show.checks).toBe("Vérifications");
   });
 
+  it("shows Open location in French", () => {
+    expect(fr.settings.layout.openInSidePane.title).toBe("Emplacement d’ouverture");
+  });
+
+  it("shows the daemon stop action in French", () => {
+    expect(fr.desktop.daemon.lifecycle.stop).toBe("Arrêter le daemon");
+  });
+
   it("separates French interpolation placeholders from neighboring words", () => {
     const glued = Object.entries(flattenStrings(fr)).filter(([, value]) =>
       /\p{L}\{\{|\}\}\p{L}{2,}/u.test(value),
@@ -412,6 +420,8 @@ describe("translation resources", () => {
     expect(en.shell.commandCenter.workspaces).toBe("Workspaces");
     expect(en.shell.commandCenter.recentWorkspaces).toBe("Recent workspaces");
     expect(en.shell.commandCenter.tabs.all).toBe("All");
+    expect(en.shell.commandCenter.tabs.archived).toBe("Archived");
+    expect(en.shell.commandCenter.noArchivedWorkspaces).toBe("No archived workspaces");
     expect(en.shell.commandCenter.newAgent).toBe("New agent");
     expect(en.shell.commandCenter.addProject).toBe("Add project");
     expect(en.shell.commandCenter.home).toBe("Home");

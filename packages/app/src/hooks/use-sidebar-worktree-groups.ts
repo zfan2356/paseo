@@ -7,7 +7,7 @@ import { getHostRuntimeStore, useHostRuntimeConnectionStatuses } from "@/runtime
 import {
   groupSidebarWorktrees,
   sidebarCheckoutIdentityKey,
-} from "@/components/sidebar/sidebar-projection";
+} from "@/components/sidebar/workspaces/model";
 import type { SidebarProjectEntry } from "./use-sidebar-workspaces-list";
 import { useTranslation } from "react-i18next";
 

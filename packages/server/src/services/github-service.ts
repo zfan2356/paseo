@@ -4,6 +4,7 @@ import {
   GITHUB_POLL_CHECK_CONTEXT_FIELDS,
   describeGitHubChangeRequest,
   githubChangeRequestHost,
+  githubCheckRunRecency,
   readGitHubChangeRequests,
   resolveGitHubChangeRequest,
 } from "./github-change-requests.js";
@@ -15,7 +16,7 @@ import {
   parseGitHubRemoteUrl,
   parseGitRemoteLocation,
 } from "@getpaseo/protocol/git-remote";
-import { findExecutable } from "../executable-resolution/executable-resolution.js";
+import { isExecutableLaunchFailure } from "../executable-resolution/executable-resolution.js";
 import { runGitCommand } from "../utils/run-git-command.js";
 import {
   buildForkLocalBranchName,
@@ -26,7 +27,7 @@ import { resolveSshHostname } from "../utils/ssh-hostname.js";
 import {
   type CachedCliPathResolver,
   CLI_AUTH_PROBE_TIMEOUT_MS,
-  createCachedCliPathResolver,
+  createForgeCliPathResolver,
   createForgeCliRunner,
   ForgeAuthenticationError,
   ForgeCliMissingError,
@@ -508,7 +509,7 @@ const PullRequestCheckoutTargetSchema = z.object({
           number: z.number(),
           baseRefName: z.string().catch(""),
           headRefName: z.string().catch(""),
-          isCrossRepository: z.boolean().catch(false),
+          isCrossRepository: z.boolean(),
           headRepositoryOwner: z
             .object({
               login: z.string().catch(""),
@@ -1153,7 +1154,7 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
   const ttlMs = options.ttlMs ?? DEFAULT_GITHUB_CACHE_TTL_MS;
   const deps: GitHubServiceDependencies = {
     runner: options.runner ?? runGhCommand,
-    resolveGhPath: createCachedCliPathResolver(options.resolveGhPath ?? resolveGhPath),
+    resolveGhPath: createForgeCliPathResolver("gh", options.resolveGhPath),
     now: options.now ?? Date.now,
     resolveRepoHost: options.resolveRepoHost ?? resolveGitHubEnterpriseHost,
     resolveRepoSlug: options.resolveRepoSlug ?? resolveGitHubSlugFromOrigin,
@@ -1887,8 +1888,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
             selections: () =>
               selections.filter(({ url }) => isObserved(url)).map(({ graphql }) => graphql),
           });
-          if (!response.rateLimit)
-            throw new Error("GitHub returned no rate limit for the polling request.");
           const data = { ...response.aliases };
           const errors = z
             .array(z.object({ path: z.array(z.union([z.string(), z.number()])).optional() }))
@@ -3424,10 +3423,6 @@ function isGitHubStatusPending(status: CurrentPullRequestStatus | null): boolean
   return status.checks.some((check) => check.status === "pending");
 }
 
-async function resolveGhPath(): Promise<string | null> {
-  return findExecutable("gh");
-}
-
 /**
  * Detect whether a self-hosted host is GitHub Enterprise Server by asking the
  * local gh CLI whether it is already authenticated to that exact hostname.
@@ -3447,12 +3442,44 @@ function githubHostAuthArgs(host: string): string[] {
 }
 
 async function probeGitHubHostAuthentication(host: string): Promise<boolean> {
-  const ghPath = await findExecutable("gh");
-  if (!ghPath) {
-    throw new GitHubCliMissingError();
-  }
+  return runWithResolvedCliPath({
+    resolvePath: createForgeCliPathResolver("gh"),
+    createMissingError: () => new GitHubCliMissingError(),
+    run: async (ghPath) => {
+      // Without a login for the host, gh api sends the request anonymously, and a server that
+      // answers 200 to every path would pass as GitHub Enterprise.
+      if (!(await hasGitHubHostLogin(ghPath, host))) {
+        return false;
+      }
 
-  const args = githubHostAuthArgs(host);
+      const args = githubHostAuthArgs(host);
+      try {
+        await execCommand(ghPath, args, {
+          envOverlay: { ...GITHUB_ENV, GH_PROMPT_DISABLED: "1" },
+          timeout: CLI_AUTH_PROBE_TIMEOUT_MS,
+          killSignal: "SIGKILL",
+        });
+        return true;
+      } catch (error) {
+        if (isExecutableLaunchFailure(error)) {
+          throw error;
+        }
+        const normalized = githubCliRunner.normalizeError(error, {
+          args,
+          cwd: process.cwd(),
+          timeoutMs: CLI_AUTH_PROBE_TIMEOUT_MS,
+        });
+        if (isGitHubAuthenticationError(normalized)) {
+          return false;
+        }
+        throw new GitHubEnterpriseHostProbeError({ host, cause: normalized });
+      }
+    },
+  });
+}
+
+async function hasGitHubHostLogin(ghPath: string, host: string): Promise<boolean> {
+  const args = ["auth", "token", "--hostname", host];
   try {
     await execCommand(ghPath, args, {
       envOverlay: { ...GITHUB_ENV, GH_PROMPT_DISABLED: "1" },
@@ -3461,15 +3488,21 @@ async function probeGitHubHostAuthentication(host: string): Promise<boolean> {
     });
     return true;
   } catch (error) {
-    const normalized = githubCliRunner.normalizeError(error, {
-      args,
-      cwd: process.cwd(),
-      timeoutMs: CLI_AUTH_PROBE_TIMEOUT_MS,
-    });
-    if (isGitHubAuthenticationError(normalized)) {
-      return false;
+    if (isExecutableLaunchFailure(error)) {
+      throw error;
     }
-    throw new GitHubEnterpriseHostProbeError({ host, cause: normalized });
+    const stderr = String((error as { stderr?: unknown }).stderr ?? "");
+    if (/no oauth token/i.test(stderr)) return false;
+    // gh before 2.17 has no `auth token`, so only the API probe below can decide.
+    if (/unknown (command|flag)/i.test(stderr)) return true;
+    throw new GitHubEnterpriseHostProbeError({
+      host,
+      cause: githubCliRunner.normalizeError(error, {
+        args,
+        cwd: process.cwd(),
+        timeoutMs: CLI_AUTH_PROBE_TIMEOUT_MS,
+      }),
+    });
   }
 }
 
@@ -4824,7 +4857,7 @@ function buildPullRequestCheck(
         ? { workflowRunId: context.checkSuite.workflowRun.databaseId }
         : {}),
       ...formatCheckRunDuration(context, nowMs),
-      recency: getCheckRunRecency(context),
+      recency: githubCheckRunRecency(context),
     };
   }
   if (context.__typename === "StatusContext") {
@@ -4872,14 +4905,6 @@ function mapStatusContextState(state: unknown): PullRequestCheckStatus {
     default:
       return "pending";
   }
-}
-
-function getCheckRunRecency(context: PullRequestCheckRunNode): number {
-  const workflowRunId = context.checkSuite?.workflowRun?.databaseId;
-  if (typeof workflowRunId === "number") {
-    return workflowRunId;
-  }
-  return parseOptionalTime(context.completedAt ?? context.startedAt ?? null);
 }
 
 /**

@@ -16,6 +16,7 @@ import { hasUnsavedDraft, useDraftStore } from "@/stores/draft-store";
 import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import { useRunningSubagentCount } from "@/subagents/activity-context";
 import { getStatusDotColor } from "@/utils/status-dot-color";
+import type { WorkspaceRef } from "@/workspace/ref";
 
 export interface WorkspaceTabPresentation {
   key: string;
@@ -33,8 +34,7 @@ export interface WorkspaceTabPresentation {
 
 interface WorkspaceTabPresentationResolverProps {
   tab: WorkspaceTabDescriptor;
-  serverId: string;
-  workspaceId: string;
+  workspace: WorkspaceRef;
   children: (presentation: WorkspaceTabPresentation) => ReactNode;
 }
 
@@ -44,8 +44,7 @@ type WorkspaceTabPresentationResolverInnerProps = WorkspaceTabPresentationResolv
 
 export function WorkspaceTabPresentationResolver({
   tab,
-  serverId,
-  workspaceId,
+  workspace,
   children,
 }: WorkspaceTabPresentationResolverProps): ReactElement {
   const registration = getPanelRegistration(tab.kind);
@@ -56,8 +55,7 @@ export function WorkspaceTabPresentationResolver({
       key={`${tab.key}:${tab.kind}`}
       registration={registration}
       tab={tab}
-      serverId={serverId}
-      workspaceId={workspaceId}
+      workspace={workspace}
     >
       {children}
     </WorkspaceTabPresentationResolverInner>
@@ -67,16 +65,16 @@ export function WorkspaceTabPresentationResolver({
 function WorkspaceTabPresentationResolverInner({
   registration,
   tab,
-  serverId,
-  workspaceId,
+  workspace,
   children,
 }: WorkspaceTabPresentationResolverInnerProps): ReactElement {
+  const { serverId, workspaceId } = workspace;
   const descriptor = registration.useDescriptor(tab.target as never, {
     serverId,
     workspaceId,
     tabId: tab.tabId,
   });
-  const attributes = usePanelInstanceAttributes({ serverId, workspaceId, tabId: tab.tabId });
+  const attributes = usePanelInstanceAttributes({ workspace, tabId: tab.tabId });
   const runningSubagents = useRunningSubagentCount(
     serverId,
     tab.target.kind === "agent" ? tab.target.agentId : null,

@@ -84,8 +84,8 @@ function PanelState({
 }
 function ChangesPanel() {
   const { t } = useTranslation();
-  const { serverId, workspaceId, tabId, target, openPreferredTarget, openTargetToSide } =
-    usePaneContext();
+  const { workspace, tabId, target, openPreferredTarget, openTargetToSide } = usePaneContext();
+  const { serverId, workspaceId } = workspace;
   const [changesState, setChangesState] = usePanelState(changesStateSchema, defaultChangesState);
   const { preferences } = useChangesPreferences();
   const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId);
@@ -103,9 +103,7 @@ function ChangesPanel() {
     enabled: isActive,
   });
   const cwd = resolved.cwd;
-  const { addFile, canAddToChat } = useAddFileToChat({
-    serverId,
-    workspaceId,
+  const { addFile, canAddToChat } = useAddFileToChat(workspace, {
     directory: directory ? (cwd ?? undefined) : undefined,
   });
   const isTree = target.kind === "changes_tree";
@@ -184,8 +182,7 @@ function ChangesPanel() {
       ) : null}
       <RenderProfile id={profileId}>
         <ChangesSurface
-          serverId={serverId}
-          workspaceId={workspaceId}
+          workspace={workspace}
           cwd={cwd}
           directory={directory}
           sessionAgentId={sessionAgentId}
@@ -206,7 +203,8 @@ function ChangesPanel() {
 }
 function CommitDiffPanel() {
   const { t } = useTranslation();
-  const { serverId, workspaceId, target } = usePaneContext();
+  const { workspace, target } = usePaneContext();
+  const { serverId, workspaceId } = workspace;
   const isActive = useRetainedPanelActive();
   const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId);
   const panelPreferences = useDiffPanelPreferences();

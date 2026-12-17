@@ -1,4 +1,3 @@
-import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
 import { memo, type ReactElement, useCallback, useMemo, useState } from "react";
 import { Text, View, type GestureResponderEvent } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -18,6 +17,7 @@ import {
 } from "@/components/tree-primitives";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { WorkingDiffWorkspaceFileDragScope } from "@/git/diff-document";
 import { useFileHeaderInteraction } from "@/git/file-header-interaction";
 import {
   diffFileChangeKind,
@@ -30,7 +30,7 @@ import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 
 export interface FileHeaderProps {
   file: DiffFileHeader;
-  workspaceFileDragScope?: { serverId: string; workspaceId: string; workspaceRoot?: string };
+  workspaceFileDragScope?: WorkingDiffWorkspaceFileDragScope;
   bodyVisible: boolean;
   showsBodyState?: boolean;
   isSelected?: boolean;
@@ -178,6 +178,21 @@ function FileHeaderMenu({
   );
 }
 
+function resolveWorkspaceFileDragInput(input: {
+  file: DiffFileHeader;
+  interactive: boolean;
+  workspaceFileDragScope?: WorkingDiffWorkspaceFileDragScope;
+}) {
+  const { file, interactive, workspaceFileDragScope } = input;
+  return {
+    enabled: interactive && workspaceFileDragScope !== undefined,
+    disabled: file.isDeleted,
+    serverId: workspaceFileDragScope?.serverId,
+    workspaceId: workspaceFileDragScope?.workspaceId ?? null,
+    path: workspaceFileDragScope?.resolvePath(file.path) ?? "",
+  };
+}
+
 export const FileHeader = memo(function FileHeader({
   file,
   workspaceFileDragScope,
@@ -196,13 +211,9 @@ export const FileHeader = memo(function FileHeader({
   ...actions
 }: FileHeaderProps) {
   const hover = useFileHeaderHover(interactive, onActiveChange);
-  const dragSourceRef = useWorkspaceFileDragSource({
-    enabled: interactive,
-    disabled: file.isDeleted,
-    workspaceId: null,
-    path: workspaceDragPath(file.path, workspaceFileDragScope),
-    ...workspaceFileDragScope,
-  });
+  const dragSourceRef = useWorkspaceFileDragSource(
+    resolveWorkspaceFileDragInput({ file, interactive, workspaceFileDragScope }),
+  );
   const interaction = useFileHeaderInteraction({
     path: file.path,
     enabled: interactive,
@@ -443,9 +454,3 @@ const styles = StyleSheet.create((theme) => ({
   directorySpacer: { flex: 1, minWidth: 0 },
   tooltip: { color: theme.colors.popoverForeground, fontSize: theme.fontSize.base },
 }));
-
-function workspaceDragPath(path: string, scope: FileHeaderProps["workspaceFileDragScope"]): string {
-  return scope?.workspaceRoot
-    ? buildAbsoluteExplorerPath({ workspaceRoot: scope.workspaceRoot, entryPath: path })
-    : path;
-}

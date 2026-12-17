@@ -2,7 +2,10 @@ import { SessionContextSchema, type SessionContext } from "@getpaseo/protocol/se
 import type { SessionContextStore } from "../../session-context-store.js";
 import { promises as fs } from "node:fs";
 import { z } from "zod";
-import type { WorkspaceLabelDefinition } from "@getpaseo/protocol/workspace-labels";
+import {
+  WORKSPACE_LABEL_COLORS,
+  type WorkspaceLabelDefinition,
+} from "@getpaseo/protocol/workspace-labels";
 import { WorkspaceLabelDefinitionSchema } from "@getpaseo/protocol/messages";
 import { writeJsonFileAtomic } from "../../atomic-file.js";
 import type { PersistedWorkspaceRecord } from "../../workspace-registry.js";
@@ -30,6 +33,12 @@ interface WorkspaceLabelMutation<TResult> {
   result: TResult;
 }
 
+const StoredCatalogSchema = z.array(
+  WorkspaceLabelDefinitionSchema.extend({
+    color: WorkspaceLabelDefinitionSchema.shape.color.catch(WORKSPACE_LABEL_COLORS[0]),
+  }),
+);
+
 const WorkspaceLabelWorkspaceStateSchema = z.object({
   workspaceId: z.string(),
   labels: z.array(z.string()).optional(),
@@ -38,8 +47,8 @@ const WorkspaceLabelWorkspaceStateSchema = z.object({
 const WorkspaceLabelTransactionSchema = z.object({
   phase: z.enum(["prepared", "committed"]),
   beforeContexts: z.array(SessionContextSchema).optional(),
-  beforeLabels: z.array(WorkspaceLabelDefinitionSchema),
-  afterLabels: z.array(WorkspaceLabelDefinitionSchema),
+  beforeLabels: StoredCatalogSchema,
+  afterLabels: StoredCatalogSchema,
   beforeWorkspaces: z.array(WorkspaceLabelWorkspaceStateSchema),
   afterWorkspaces: z.array(WorkspaceLabelWorkspaceStateSchema),
 });
@@ -202,7 +211,7 @@ export class WorkspaceLabelCatalogStore {
   private async readCatalog(): Promise<WorkspaceLabelDefinition[]> {
     try {
       const raw = await fs.readFile(this.filePath, "utf8");
-      return z.array(WorkspaceLabelDefinitionSchema).parse(JSON.parse(raw));
+      return StoredCatalogSchema.parse(JSON.parse(raw));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;

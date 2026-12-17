@@ -19,9 +19,7 @@ export const TurnSummaryLine = memo(function TurnSummaryLine({
   onExpandedChange: (hostId: string, expanded: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const summaryLabel =
-    useOverviewSummaryLabel(item.tools) ||
-    t(item.isLive ? "turnSummary.working" : "turnSummary.details");
+  const summaryLabel = useOverviewSummaryLabel(item.tools) || t("turnSummary.details");
   const label = item.process ? t("intermediateProcess.label") : summaryLabel;
   const hold = useDisclosureHold();
   const toggle = useCallback(
@@ -42,7 +40,7 @@ export const TurnSummaryLine = memo(function TurnSummaryLine({
       secondaryLabel={secondaryLabel}
       isError={item.process?.hasError}
       isExpanded={item.expanded}
-      isLoading={item.process?.active ?? Boolean(item.isLive && !item.expanded)}
+      isLoading={item.process?.active}
       onToggle={toggle}
       borderlessWhenExpanded
     />

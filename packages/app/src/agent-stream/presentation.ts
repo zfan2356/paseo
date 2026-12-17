@@ -9,18 +9,8 @@ import {
   type ToolCallDetailLevel,
   type ToolCallDetailProjection,
 } from "@/tool-calls/detail-level/projection";
-import {
-  getAssistantReply,
-  getStreamItemMessageId,
-  type StreamItem,
-  type UserMessageItem,
-} from "@/types/stream";
-import {
-  collapseTurns,
-  doesHeadSupersedeReply,
-  type ProcessExpansion,
-  type TurnCollapse,
-} from "./turn-collapse/model";
+import { type StreamItem, type UserMessageItem } from "@/types/stream";
+import { collapseTurns, type ProcessExpansion, type TurnCollapse } from "./turn-collapse/model";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import { createAgentReportProjection } from "./agent-reports/model";
 
@@ -33,8 +23,8 @@ interface PresentationInput {
   /** User messages whose collapsed turn the reader opened. */
   expandedTurnHostIds: ReadonlySet<string>;
   processExpansion?: ReadonlyMap<string, ProcessExpansion>;
-  /** User messages whose live turn rail the reader explicitly collapsed while running. */
-  collapsedLiveTurnHostIds?: ReadonlySet<string>;
+  /** User messages whose turn ended with a tool call or group open and stays as it ran. */
+  unfoldedTurnHostIds?: ReadonlySet<string>;
   isTurnActive: boolean;
   activeTurnId?: string | null;
 }
@@ -60,10 +50,13 @@ function groupedRowHosts(
   return hosts;
 }
 
+const NO_HOSTS: ReadonlySet<string> = new Set();
+
 const NO_COLLAPSED_TURNS: StreamPresentation["turns"] = collapseTurns({
   tail: [],
   isLatestTurnOpen: false,
-  expandedHostIds: new Set(),
+  expandedHostIds: NO_HOSTS,
+  unfoldedHostIds: NO_HOSTS,
   getGroupedCalls: () => undefined,
   previousSummaryRowsByHostId: new Map(),
 });
@@ -81,17 +74,6 @@ function isLatestTurnOpenInStream(
     return !isTurnBoundary(last, first) && !activeTurnIsAnother;
   }
   return isTurnActive && (last?.turnId === undefined || activeTurnId === last.turnId);
-}
-
-function hasTrailingReplySupersededByHead(
-  tail: readonly StreamItem[],
-  head: readonly StreamItem[],
-  isLatestTurnOpen: boolean,
-): boolean {
-  if (!isLatestTurnOpen) return false;
-  const last = tail.at(-1) ?? null;
-  const lastReplyId = last && getAssistantReply(last) ? getStreamItemMessageId(last) : null;
-  return lastReplyId !== null && doesHeadSupersedeReply(lastReplyId, head);
 }
 
 /** Source messages reach plugins before display projection. */
@@ -125,8 +107,7 @@ export function createStreamPresentation() {
   let collapsedSource: StreamItem[] | undefined;
   let collapsedIsLatestTurnOpen = false;
   let collapsedExpandedHostIds: ReadonlySet<string> | undefined;
-  let collapsedLiveHostIds: ReadonlySet<string> | undefined;
-  let collapsedHeadSupersedes = false;
+  let collapsedUnfoldedHostIds: ReadonlySet<string> | undefined;
   let collapsed: TurnCollapse | undefined;
   let summaryRowsByHostId = NO_COLLAPSED_TURNS.summaryRowsByHostId;
   let processCache:
@@ -198,25 +179,18 @@ export function createStreamPresentation() {
       input.isTurnActive,
       input.activeTurnId,
     );
-    const headSupersedes = hasTrailingReplySupersededByHead(
-      projection.tail,
-      projection.head,
-      isLatestTurnOpen,
-    );
     if (
       !collapsed ||
       collapsedSource !== projection.tail ||
       collapsedIsLatestTurnOpen !== isLatestTurnOpen ||
       collapsedExpandedHostIds !== input.expandedTurnHostIds ||
-      collapsedLiveHostIds !== input.collapsedLiveTurnHostIds ||
-      collapsedHeadSupersedes !== headSupersedes
+      collapsedUnfoldedHostIds !== (input.unfoldedTurnHostIds ?? NO_HOSTS)
     ) {
       collapsed = collapseTurns({
         tail: projection.tail,
-        head: projection.head,
         isLatestTurnOpen,
         expandedHostIds: input.expandedTurnHostIds,
-        collapsedLiveHostIds: input.collapsedLiveTurnHostIds,
+        unfoldedHostIds: input.unfoldedTurnHostIds ?? NO_HOSTS,
         getGroupedCalls: (itemId) => projection.groupsByHostId.get(itemId)?.run.calls,
         previousSummaryRowsByHostId: summaryRowsByHostId,
       });
@@ -224,8 +198,7 @@ export function createStreamPresentation() {
       collapsedSource = projection.tail;
       collapsedIsLatestTurnOpen = isLatestTurnOpen;
       collapsedExpandedHostIds = input.expandedTurnHostIds;
-      collapsedLiveHostIds = input.collapsedLiveTurnHostIds;
-      collapsedHeadSupersedes = headSupersedes;
+      collapsedUnfoldedHostIds = input.unfoldedTurnHostIds ?? NO_HOSTS;
     }
     const { tail, ...turns } = collapsed;
     if (turns.nestedItemIds.size === 0) return { ...projection, tail, turns };
@@ -335,6 +308,7 @@ function collapseProcess(
     tail: all,
     isLatestTurnOpen,
     expandedHostIds: input.expandedTurnHostIds,
+    unfoldedHostIds: NO_HOSTS,
     getGroupedCalls: (id) => projection.groupsByHostId.get(id)?.run.calls,
     process: true,
     processExpansion: input.processExpansion,
