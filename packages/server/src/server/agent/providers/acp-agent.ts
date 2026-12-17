@@ -2171,14 +2171,6 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private readonly interruptKillGraceMs: number;
   private readonly terminateProcess: ProcessTerminator;
 
-  /**
-   * Side chat: installed only when the agent advertised ACP `session/fork`, so
-   * the shared unsupported-provider guard keeps deciding for the other ACP
-   * agents instead of every one of them failing at fork time.
-   */
-  forkForSideChat?: () => Promise<AgentPersistenceHandle>;
-  disposeSideChatFork?: (handle: AgentPersistenceHandle) => Promise<void>;
-
   constructor(config: AgentSessionConfig, options: ACPAgentSessionOptions) {
     this.provider = options.provider;
     this.interruptGraceMs = options.interruptGraceMs ?? ACP_INTERRUPT_GRACE_MS;
@@ -3741,46 +3733,6 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     this.steerActiveTurn = supportsAntigravitySteering(initialize)
       ? this.steerAntigravity
       : undefined;
-    // Side chat resumes the fork's session ID through session/load or session/resume.
-    if (this.agentCapabilities?.sessionCapabilities?.fork == null) {
-      this.forkForSideChat = undefined;
-      this.disposeSideChatFork = undefined;
-      return;
-    }
-    this.forkForSideChat = () => this.createSideChatFork();
-    this.disposeSideChatFork = (handle) => this.disposeSideChatForkHandle(handle);
-  }
-
-  private async createSideChatFork(): Promise<AgentPersistenceHandle> {
-    const connection = this.connection;
-    const sessionId = this.sessionId;
-    if (!connection || !sessionId) {
-      throw new Error("ACP session is not ready for side chat");
-    }
-    const forked = await this.runACPRequest(() =>
-      connection.unstable_forkSession({
-        sessionId,
-        cwd: this.config.cwd,
-        mcpServers: this.acpMcpServers(),
-      }),
-    );
-    return {
-      provider: this.provider,
-      sessionId: forked.sessionId,
-      nativeHandle: forked.sessionId,
-      metadata: { ...this.config, title: this.currentTitle },
-    };
-  }
-
-  /** Only an agent that also advertises `session/close` can drop a fork. */
-  private async disposeSideChatForkHandle(handle: AgentPersistenceHandle): Promise<void> {
-    const connection = this.connection;
-    if (!connection || this.agentCapabilities?.sessionCapabilities?.close == null) {
-      return;
-    }
-    await this.runACPRequest(() =>
-      connection.unstable_closeSession({ sessionId: handle.sessionId }),
-    );
   }
 
   private mcpServerNames(): string[] {

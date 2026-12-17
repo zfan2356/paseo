@@ -49,7 +49,6 @@ import {
   type AgentTimelineItem,
   type ToolCallTimelineItem,
   type AgentUsage,
-  type AgentSideQuestionResult,
   type FetchCatalogOptions,
   type ImportableProviderSession,
   type ImportProviderSessionContext,
@@ -137,13 +136,6 @@ import {
 } from "./codex/shared-app-server.js";
 import { codexAppServerStartup } from "./codex/app-server-startup.js";
 import { type CodexUserMessageTurnIndex, revertCodexConversation } from "./codex/rewind.js";
-import {
-  buildCodexSideQuestionForkParams,
-  buildCodexSideQuestionPrompt,
-  buildCodexSideQuestionTurnParams,
-  CODEX_SIDE_QUESTION_TIMEOUT_MS,
-  CodexSideQuestionRun,
-} from "./codex/side-question.js";
 import {
   type CodexHistoryRow,
   type CodexHistoryStatus,
@@ -330,7 +322,6 @@ const CODEX_APP_SERVER_CAPABILITIES: AgentCapabilityFlags = {
   supportsRewindConversation: true,
   supportsRewindFiles: false,
   supportsRewindBoth: false,
-  supportsSideQuestion: true,
 };
 
 const CODEX_MODES: AgentMode[] = [
@@ -3799,10 +3790,6 @@ interface CodexCustomProviderConfig {
   model_providers: Record<string, Record<string, unknown>>;
 }
 
-interface CodexSessionResumeHandle extends Pick<AgentPersistenceHandle, "sessionId" | "metadata"> {
-  sideChatForkFromThreadId?: string;
-}
-
 function buildCodexCustomProviderConfig(
   runtimeSettings: ProviderRuntimeSettings | undefined,
   customProvider: CodexAppServerAgentDeps["customProvider"],
@@ -3907,7 +3894,6 @@ export class CodexAppServerAgentSession implements AgentSession {
     resolve: () => void;
     cancelRequested: boolean;
   } | null = null;
-  private pendingSideChatForkSourceId: string | null = null;
   private client: CodexAppServerClient | null = null;
   private readonly background = new CodexBackgroundInventory((event) => this.emitEvent(event));
   private threadRollbackAvailable = true;
@@ -3981,7 +3967,6 @@ export class CodexAppServerAgentSession implements AgentSession {
   private subAgentCallsByCallId = new Map<string, CodexSubAgentCallState>();
   private subAgentCallIdByChildThreadId = new Map<string, string>();
   private pendingSubAgentNotificationsByThreadId = new Map<string, ParsedCodexNotification[]>();
-  private readonly sideQuestionRunsByThreadId = new Map<string, CodexSideQuestionRun>();
   private warnedUnknownNotificationMethods = new Set<string>();
   private warnedInvalidNotificationPayloads = new Set<string>();
   private warnedIncompleteEditToolCallIds = new Set<string>();
@@ -4045,7 +4030,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   constructor(
     config: AgentSessionConfig,
-    resumeHandle: CodexSessionResumeHandle | null,
+    private readonly resumeHandle: { sessionId: string; metadata?: Record<string, unknown> } | null,
     logger: Logger,
     private readonly spawnAppServer: () => Promise<CodexAppServerEndpoint>,
     private readonly deps: CodexAppServerAgentDeps = {},
@@ -4080,19 +4065,13 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     this.requestedServiceTier = readCodexServiceTier(this.providerOptions);
     this.planModeEnabled = this.providerOptions.plan_mode === true;
-    this.restoreThreadIdentity(resumeHandle);
-  }
 
-  private restoreThreadIdentity(handle: CodexSessionResumeHandle | null): void {
-    if (!handle) return;
-    // Resuming can start a goal before the caller receives the session.
-    if (this.initialResumePurpose === "interactive") this.startupEvents = [];
-    if (handle.sideChatForkFromThreadId) {
-      this.pendingSideChatForkSourceId = handle.sideChatForkFromThreadId;
-    } else if (handle.sessionId) {
-      this.currentThreadId = handle.sessionId;
-      this.savedThreadId = handle.sessionId;
+    if (this.resumeHandle?.sessionId) {
+      this.currentThreadId = this.resumeHandle.sessionId;
+      this.savedThreadId = this.resumeHandle.sessionId;
       this.historyIndexed = false;
+      // Resuming can start a goal before the caller receives the session.
+      if (this.initialResumePurpose === "interactive") this.startupEvents = [];
     }
   }
 
@@ -4205,7 +4184,6 @@ export class CodexAppServerAgentSession implements AgentSession {
       await this.loadResolvedConfig();
       await this.loadCollaborationModes();
       await this.loadSkills();
-      await this.realizeSideChatFork(client);
 
       if (this.currentThreadId) {
         await this.ensureThreadLoaded();
@@ -4236,26 +4214,6 @@ export class CodexAppServerAgentSession implements AgentSession {
       }
       throw error;
     }
-  }
-
-  private async realizeSideChatFork(client: CodexAppServerClient): Promise<void> {
-    const sourceThreadId = this.pendingSideChatForkSourceId;
-    if (!sourceThreadId) return;
-    // The fork must be created by the process that uses it because loaded threads hold a writer lock.
-    const forked = await forkCodexThread(client, {
-      threadId: sourceThreadId,
-      cwd: this.config.cwd ?? null,
-      model: this.config.model ?? null,
-      serviceTier: this.serviceTier,
-      excludeTurns: true,
-    });
-    this.pendingSideChatForkSourceId = null;
-    this.currentThreadId = forked.thread.id;
-    this.savedThreadId = forked.thread.id;
-    this.logger.info(
-      { sourceThreadId, threadId: forked.thread.id },
-      "Forked Codex side chat thread inside the side agent process",
-    );
   }
 
   private async loadResolvedConfig(): Promise<void> {
@@ -5990,104 +5948,6 @@ export class CodexAppServerAgentSession implements AgentSession {
     return cut ?? { kind: "unreported" };
   }
 
-  async forkForSideChat(): Promise<AgentPersistenceHandle> {
-    await this.connect();
-    if (this.currentThreadId) {
-      await this.ensureThreadLoaded();
-    } else {
-      await this.ensureThread();
-    }
-    const threadId = this.currentThreadId;
-    if (!threadId) {
-      throw new Error("Codex thread is not ready for side chat");
-    }
-    // Return a pending handle instead of forking here: the fork has to be
-    // created inside the side agent's own app-server process (see
-    // establishConnection), because codex holds a cross-process writer lock
-    // for every loaded thread and a fork created here would stay locked to
-    // this process.
-    const current = this.describePersistence();
-    return {
-      provider: CODEX_PROVIDER,
-      sessionId: threadId,
-      nativeHandle: threadId,
-      metadata: {
-        ...current?.metadata,
-        threadId,
-      },
-      sideChatForkPending: true,
-    };
-  }
-
-  async disposeSideChatFork(handle: AgentPersistenceHandle): Promise<void> {
-    if (handle.sideChatForkPending) {
-      // The fork was never realized; there is no side thread to archive.
-      return;
-    }
-    await this.connect();
-    if (!this.client) {
-      throw new Error("Codex client is not initialized");
-    }
-    await this.client.request("thread/archive", { threadId: handle.sessionId });
-  }
-
-  async askSideQuestion(input: { question: string }): Promise<AgentSideQuestionResult | null> {
-    await this.connect();
-    const client = this.client;
-    if (!client) {
-      throw new Error("Codex client is not initialized");
-    }
-    if (this.currentThreadId) {
-      await this.ensureThreadLoaded();
-    } else {
-      await this.ensureThread();
-    }
-    const threadId = this.currentThreadId;
-    if (!threadId) {
-      throw new Error("Codex thread is not ready for side questions");
-    }
-
-    // The fork shares the main thread's history without touching it; the
-    // answer turn runs on the forked thread and its notifications are
-    // intercepted before timeline and sub-agent routing.
-    const forked = await forkCodexThread(
-      client,
-      buildCodexSideQuestionForkParams({
-        threadId,
-        cwd: this.config.cwd ?? null,
-        model: this.config.model ?? null,
-        serviceTier: this.serviceTier,
-      }),
-    );
-    const sideThreadId = forked.thread.id;
-    const run = new CodexSideQuestionRun();
-    this.sideQuestionRunsByThreadId.set(sideThreadId, run);
-    this.pendingSubAgentNotificationsByThreadId.delete(sideThreadId);
-    try {
-      await client.request(
-        "turn/start",
-        buildCodexSideQuestionTurnParams({
-          threadId: sideThreadId,
-          input: await this.buildUserInput(buildCodexSideQuestionPrompt(input.question)),
-          model: this.config.model ?? null,
-          serviceTier: this.serviceTier,
-        }),
-        TURN_START_TIMEOUT_MS,
-      );
-      const outcome = await run.waitForCompletion(CODEX_SIDE_QUESTION_TIMEOUT_MS);
-      if (outcome.status === "failed") {
-        throw new Error(outcome.errorMessage ?? "Codex side question turn failed");
-      }
-      const response = run.answerText();
-      return response === null ? null : { response, synthetic: false };
-    } finally {
-      this.sideQuestionRunsByThreadId.delete(sideThreadId);
-      // The ephemeral fork flag already prevents persistence on newer
-      // app-servers; archiving covers the ones that ignored it.
-      void client.request("thread/archive", { threadId: sideThreadId }).catch(() => undefined);
-    }
-  }
-
   getInterruptTurnId(): string | null | undefined {
     return this.client?.isShared ? this.activeForegroundTurnId : undefined;
   }
@@ -7050,15 +6910,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
     const parsed = CodexNotificationSchema.parse({ method, params });
     this.traceParsedNotification(method, params, parsed);
-    const notificationThreadId = getCodexNotificationThreadId(parsed);
-    const sideQuestionRun = notificationThreadId
-      ? this.sideQuestionRunsByThreadId.get(notificationThreadId)
-      : undefined;
-    if (sideQuestionRun) {
-      sideQuestionRun.handleNotification(parsed);
-      return;
-    }
-    const route = this.resolveCodexThreadRoute(notificationThreadId);
+    const route = this.resolveCodexThreadRoute(getCodexNotificationThreadId(parsed));
     if (route.kind === "pending_sub_agent") {
       this.bufferPendingSubAgentNotification(route.threadId, parsed);
       return;
@@ -9434,9 +9286,7 @@ export class CodexAppServerAgentClient implements AgentClient {
     });
     const session = new CodexAppServerAgentSession(
       merged,
-      options?.sideChatForkFromThreadId
-        ? { ...handle, sideChatForkFromThreadId: options.sideChatForkFromThreadId }
-        : handle,
+      handle,
       this.logger,
       async () => spawn(),
       {

@@ -109,18 +109,6 @@ function createManagedAgent(overrides: ManagedAgentOverrides = {}): ManagedAgent
   };
 }
 
-it("advertises side chat queues only for durable internal conversations", () => {
-  const sideChat = createManagedAgent({
-    internal: true,
-    labels: { "paseo.sideChat.parentAgentId": "parent" },
-  });
-  expect(toAgentPayload(sideChat).capabilities.sideChatQueue).toBe(true);
-  expect(
-    toAgentPayload(createManagedAgent({ internal: true })).capabilities.sideChatQueue,
-  ).toBeUndefined();
-  expect(toAgentPayload(createManagedAgent()).capabilities.sideChatQueue).toBeUndefined();
-});
-
 it("projects the daemon-owned active turn identity", () => {
   expect(toAgentPayload(createManagedAgent({ lifecycle: "running" })).activeTurn).toEqual({
     turnId: "test-turn-id",
@@ -268,8 +256,7 @@ describe("toAgentPayload", () => {
     expect(payload.availableModes).not.toBe(agent.availableModes);
     expect(payload.availableModes).toEqual(agent.availableModes);
     expect(payload.capabilities).not.toBe(agent.capabilities);
-    // The projection adds the per-session side chat fork flag the UI gates its entry point on.
-    expect(payload.capabilities).toEqual({ ...agent.capabilities, sideChatFork: false });
+    expect(payload.capabilities).toEqual(agent.capabilities);
     expect(payload.lastUsage).toEqual(agent.lastUsage);
     expect(payload.lastUsage).not.toBe(agent.lastUsage);
     expect(payload.lastError).toBe("boom");

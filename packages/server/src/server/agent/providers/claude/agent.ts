@@ -15,8 +15,6 @@ import stripAnsi from "strip-ansi";
 import { createImportDescriptorScheduler } from "./import-descriptor-scheduler.js";
 import { bypassApprovesAsk } from "./bypass-approval.js";
 import {
-  deleteSession,
-  forkSession,
   type AgentDefinition,
   type CanUseTool,
   type HookCallback,
@@ -96,7 +94,6 @@ import {
 import { renderPromptAttachmentAsText } from "../../prompt-attachments.js";
 import { discoverClaudeModels, killExitingClaudeModelDiscoveries } from "./model-discovery.js";
 import {
-  askClaudeSideQuestion,
   claudeQuery,
   probeClaudeLaunchVersion,
   type ClaudeLaunchVersionProbe,
@@ -153,7 +150,6 @@ import {
   type AgentRunResult,
   type AgentSession,
   type AgentSessionConfig,
-  type AgentSideQuestionResult,
   type AgentSlashCommand,
   type SteerActiveTurnOptions,
   type SteerResult,
@@ -420,7 +416,6 @@ const CLAUDE_CAPABILITIES: AgentCapabilityFlags = {
   supportsRewindConversation: true,
   supportsRewindFiles: true,
   supportsRewindBoth: true,
-  supportsSideQuestion: true,
 };
 
 const DEFAULT_MODES: AgentMode[] = [
@@ -3665,31 +3660,6 @@ class ClaudeAgentSession implements AgentSession {
       throw RewindNotAppliedError.from(error);
     }
     return this.revertConversation(input);
-  }
-
-  async forkForSideChat(): Promise<AgentPersistenceHandle> {
-    await this.ensureQuery();
-    const sessionId = this.claudeSessionId;
-    if (!sessionId) {
-      throw new Error("Claude session is not ready for side chat");
-    }
-    const forked = await forkSession(sessionId, { dir: this.config.cwd });
-    const current = this.describePersistence();
-    return {
-      provider: "claude",
-      sessionId: forked.sessionId,
-      nativeHandle: forked.sessionId,
-      metadata: { ...(current?.metadata ?? this.config) },
-    };
-  }
-
-  async disposeSideChatFork(handle: AgentPersistenceHandle): Promise<void> {
-    await deleteSession(handle.sessionId, { dir: this.config.cwd });
-  }
-
-  async askSideQuestion(input: { question: string }): Promise<AgentSideQuestionResult | null> {
-    const query = await this.ensureQuery();
-    return askClaudeSideQuestion(query, input.question);
   }
 
   private resolveSlashCommandInvocation(prompt: AgentPromptInput): SlashCommandInvocation | null {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { SIDE_CHAT_PARENT_LABEL } from "@getpaseo/protocol/agent-labels";
 import { TURN_LIVENESS_IDLE, type TurnLiveness } from "@/timeline/turn-liveness";
 import {
   summarizeProjectRemoveImpact,
@@ -44,38 +43,6 @@ function agent(input: {
 }
 
 describe("summarizeWorkspaceArchiveImpact", () => {
-  it("warns about a running Side Chat with an idle parent without counting other cached details", () => {
-    const parent = agent({ id: "parent", workspaceId: "ws-1" });
-    const labels: Record<string, string> = { [SIDE_CHAT_PARENT_LABEL]: parent.id };
-    const side = {
-      ...agent({ id: "side", workspaceId: "ws-1", status: "running" }),
-      labels,
-    };
-    const sessions: ArchiveImpactSessions = {
-      host: {
-        workspaces: new Map([["ws-1", workspace({ id: "ws-1", projectId: "project" })]]),
-        agents: new Map([[parent.id, parent]]),
-        agentDetails: new Map([
-          [side.id, side],
-          ["other", { ...side, id: "other", labels: {} }],
-          ["old", { ...side, id: "old", archivedAt: new Date() }],
-          ["orphan", { ...side, id: "orphan", labels: { [SIDE_CHAT_PARENT_LABEL]: "missing" } }],
-          ["wrong", { ...side, id: "wrong", workspaceId: "ws-2" }],
-        ]),
-      },
-    };
-    const counts = { activeAgentCount: 2, runningAgentCount: 1 };
-    expect(
-      summarizeWorkspaceArchiveImpact(sessions, { serverId: "host", workspaceId: "ws-1" }),
-    ).toEqual(counts);
-    expect(
-      summarizeProjectRemoveImpact(sessions, [{ serverId: "host", projectId: "project" }]),
-    ).toEqual({
-      ...counts,
-      workspaceCount: 1,
-    });
-  });
-
   it("returns zero counts when the host or workspace has no active agents", () => {
     const sessions: ArchiveImpactSessions = {
       "host-a": {

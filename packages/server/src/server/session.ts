@@ -64,7 +64,6 @@ import { homedir } from "node:os";
 import { CLIENT_CAPS, type ClientCapability } from "@getpaseo/protocol/client-capabilities";
 import { formatPluginSourceReference } from "@getpaseo/protocol/plugin-source-reference";
 import {
-  serializeAgentSnapshot,
   AgentQueueCollection,
   serializeAgentStreamEvent,
   type AgentSnapshotPayload,
@@ -969,10 +968,6 @@ export class Session {
   }
   private readonly orchestrationSkills: SessionOptions["orchestrationSkills"];
   private unsubscribeAgentEvents: (() => void) | null = null;
-  private readonly sideChatSubscriptions = new Map<
-    string,
-    { parentAgentId: string; source: object | undefined; unsubscribe: () => void }
-  >();
   private unsubscribeProjectMutations: (() => void) | null = null;
   private unsubscribePluginChanges: (() => void) | null = null;
   private unsubscribeUsageReports: (() => void) | null = null;
@@ -1764,10 +1759,9 @@ export class Session {
   private forwardAgentStream(
     event: Extract<AgentManagerEvent, { type: "agent_stream" }>,
     serializedEvent: Extract<SessionOutboundMessage, { type: "agent_stream" }>["payload"]["event"],
-    onlySubscribed = false,
   ): void {
     const attention = serializedEvent.type === "attention_required";
-    if (attention && !onlySubscribed) {
+    if (attention) {
       this.emit({
         type: "agent_attention_required",
         payload: {
@@ -1790,7 +1784,6 @@ export class Session {
               epoch: this.wireEpoch(payload.epoch, event.retirementCount ?? 0, source),
             },
     });
-    const item = serializedEvent.type === "timeline" ? serializedEvent.item : undefined;
     for (const subscription of this.timelineSubscriptions.values()) {
       const source = subscription.owner.source;
       if (!subscription.agentIds.has(event.agentId)) continue;
@@ -1800,25 +1793,25 @@ export class Session {
           this.supportsForSource(CLIENT_CAPS.selectiveAgentTimeline, source))
       )
         continue;
-      if (item && !this.supportsTimelineItem(item, source)) continue;
+      if (
+        serializedEvent.type === "timeline" &&
+        !this.supportsTimelineItem(serializedEvent.item, source)
+      )
+        continue;
       subscription.owner.emit(messageFor(source));
     }
-    if (!onlySubscribed) this.forwardLegacyAgentStream(event.agentId, item, messageFor);
-  }
-
-  // COMPAT(ownedSubscriptions): added in v0.8.0, remove implicit timeline delivery after 2027-03-09.
-  private forwardLegacyAgentStream(
-    agentId: string,
-    item: { type: string } | undefined,
-    messageFor: (source?: object) => SessionOutboundMessage,
-  ): void {
+    // COMPAT(ownedSubscriptions): added in v0.8.0, remove implicit timeline delivery after 2027-03-09.
     for (const [source, { capabilities }] of this.clientSources) {
       if (this.delivery.isModern(source) || capabilities.has(CLIENT_CAPS.selectiveAgentTimeline))
         continue;
-      if (item && !this.supportsTimelineItem(item, source)) continue;
+      if (
+        serializedEvent.type === "timeline" &&
+        !this.supportsTimelineItem(serializedEvent.item, source)
+      )
+        continue;
       const alreadyDelivered = [...this.timelineSubscriptions.values()].some(
         (subscription) =>
-          subscription.owner.source === source && subscription.agentIds.has(agentId),
+          subscription.owner.source === source && subscription.agentIds.has(event.agentId),
       );
       if (!alreadyDelivered) this.onMessageToSource?.(source, messageFor(source));
     }
@@ -2615,9 +2608,6 @@ export class Session {
           return;
         }
 
-        // The side chat subscriber forwards this stream to its viewed-timeline owner.
-        if (this.sideChatSubscriptions.has(event.agentId)) return;
-
         if (event.type === "waiting_on") {
           void this.forwardAgentUpdate(event.agentId).catch((error) =>
             this.sessionLogger.error(
@@ -2651,7 +2641,7 @@ export class Session {
           event.timestamp !== undefined ? event : { ...event, timestamp: new Date().toISOString() };
         this.agentUpdates.runAfterUpdates(event.agentId, () => {
           if (this.isCleanedUp) return;
-          this.forwardAgentStream(streamEventWithTimestamp, serializedEvent, internal);
+          this.forwardAgentStream(streamEventWithTimestamp, serializedEvent);
 
           if (event.event.type === "permission_requested" && !internal) {
             this.emit({
@@ -2680,90 +2670,6 @@ export class Session {
       // listings see them; everything else above filters them out.
       { replayState: false, includeInternal: true },
     );
-  }
-
-  private forwardSideChatAgentEvent(parentAgentId: string, event: AgentManagerEvent): void {
-    if (event.type === "agent_state") {
-      const message: SessionOutboundMessage = {
-        type: "agent.side_chat.agent_state",
-        payload: {
-          parentAgentId,
-          agent: serializeAgentSnapshot(event.agent),
-        },
-      };
-      for (const subscription of this.timelineSubscriptions.values()) {
-        if (
-          subscription.agentIds.has(event.agent.id) &&
-          this.delivery.isModern(subscription.owner.source)
-        ) {
-          subscription.owner.emit(message);
-        }
-      }
-      this.emit(message);
-      return;
-    }
-
-    if (event.type === "provider_subagent") {
-      if (!this.supports(CLIENT_CAPS.providerSubagents)) {
-        return;
-      }
-      const update = event.event;
-      if (update.type === "upsert") {
-        this.emit({
-          type: "agent.provider_subagents.update",
-          payload: { kind: "upsert", subagent: update.subagent },
-        });
-      } else if (update.type === "timeline") {
-        this.emit({
-          type: "agent.provider_subagents.update",
-          payload: {
-            kind: "timeline",
-            parentAgentId: update.parentAgentId,
-            subagentId: update.subagentId,
-            provider: update.provider,
-            item: update.row.item,
-            timestamp: update.row.timestamp,
-            seq: update.row.seq,
-            epoch: update.epoch,
-          },
-        });
-      } else {
-        this.emit({
-          type: "agent.provider_subagents.update",
-          payload: {
-            kind: "remove",
-            parentAgentId: update.parentAgentId,
-            subagentId: update.subagentId,
-          },
-        });
-      }
-      return;
-    }
-
-    if (event.type !== "agent_stream") {
-      return;
-    }
-
-    const serializedEvent = serializeAgentStreamEvent(event.event);
-    if (!serializedEvent) {
-      return;
-    }
-    this.forwardAgentStream(event, serializedEvent, true);
-    if (event.event.type === "permission_requested") {
-      this.emit({
-        type: "agent_permission_request",
-        payload: { agentId: event.agentId, request: event.event.request },
-      });
-    } else if (event.event.type === "permission_resolved") {
-      this.emit({
-        type: "agent_permission_resolved",
-        payload: {
-          agentId: event.agentId,
-          requestId: event.event.requestId,
-          resolution: event.event.resolution,
-        },
-      });
-    }
   }
 
   private forwardProviderSubagent(event: ProviderSubagentManagerEvent): void {
@@ -3828,8 +3734,6 @@ export class Session {
     switch (msg.type) {
       case "agent.rewind.request":
         return this.handleAgentRewindRequest(msg, source);
-      case "agent.side_question.ask.request":
-        return this.handleAgentSideQuestionAskRequest(msg);
       case "agent.provider.switch.request":
         return this.handleAgentProviderSwitchRequest(msg, source);
       default:
@@ -6346,123 +6250,6 @@ export class Session {
         },
         source,
       );
-    }
-  }
-
-  private async handleAgentSideQuestionAskRequest(
-    msg: Extract<SessionInboundMessage, { type: "agent.side_question.ask.request" }>,
-  ): Promise<void> {
-    try {
-      if (msg.operation === "list") {
-        const sideChats = await this.agentManager.listSideChats(msg.agentId);
-        this.emit({
-          type: "agent.side_question.ask.response",
-          payload: {
-            requestId: msg.requestId,
-            agentId: msg.agentId,
-            sideChats,
-            response: null,
-            error: null,
-          },
-        });
-        return;
-      }
-      if (msg.operation === "open") {
-        const sideAgent = await this.agentManager.openSideChat(msg.agentId, msg.sideAgentId);
-        if (this.isCleanedUp) {
-          return;
-        }
-        if (!this.agentManager.isSideChatOpen(msg.agentId, sideAgent.id)) {
-          throw new Error(`Agent '${msg.agentId}' is closing`);
-        }
-        const pendingEvents: AgentManagerEvent[] = [];
-        let publishEvents = false;
-        const unsubscribe = this.agentManager.subscribe(
-          (event) => {
-            if (publishEvents) {
-              this.forwardSideChatAgentEvent(msg.agentId, event);
-            } else {
-              pendingEvents.push(event);
-            }
-          },
-          { agentId: sideAgent.id, replayState: true },
-        );
-        if (this.isCleanedUp) {
-          unsubscribe();
-          return;
-        }
-        if (!this.agentManager.isSideChatOpen(msg.agentId, sideAgent.id)) {
-          unsubscribe();
-          throw new Error(`Agent '${msg.agentId}' is closing`);
-        }
-        this.sideChatSubscriptions.get(sideAgent.id)?.unsubscribe();
-        this.sideChatSubscriptions.set(sideAgent.id, {
-          parentAgentId: msg.agentId,
-          source: this.delivery.currentSource,
-          unsubscribe,
-        });
-        publishEvents = true;
-        for (const event of pendingEvents) {
-          this.forwardSideChatAgentEvent(msg.agentId, event);
-        }
-        this.emit({
-          type: "agent.side_question.ask.response",
-          payload: {
-            requestId: msg.requestId,
-            agentId: msg.agentId,
-            sideAgentId: sideAgent.id,
-            response: null,
-            error: null,
-          },
-        });
-        return;
-      }
-      if (msg.operation === "close") {
-        const sideAgentId = msg.sideAgentId;
-        const subscription = sideAgentId ? this.sideChatSubscriptions.get(sideAgentId) : undefined;
-        if (
-          !sideAgentId ||
-          !subscription ||
-          subscription.parentAgentId !== msg.agentId ||
-          subscription.source !== this.delivery.currentSource
-        ) {
-          throw new Error("Unknown side chat");
-        }
-        subscription.unsubscribe();
-        this.sideChatSubscriptions.delete(sideAgentId);
-        this.emit({
-          type: "agent.side_question.ask.response",
-          payload: {
-            requestId: msg.requestId,
-            agentId: msg.agentId,
-            sideAgentId,
-            response: null,
-            error: null,
-          },
-        });
-        return;
-      }
-      const result = await this.agentManager.askSideQuestion(msg.agentId, msg.question);
-      this.emit({
-        type: "agent.side_question.ask.response",
-        payload: {
-          requestId: msg.requestId,
-          agentId: msg.agentId,
-          response: result?.response ?? null,
-          ...(result ? { synthetic: result.synthetic } : {}),
-          error: null,
-        },
-      });
-    } catch (error) {
-      this.emit({
-        type: "agent.side_question.ask.response",
-        payload: {
-          requestId: msg.requestId,
-          agentId: msg.agentId,
-          response: null,
-          error: error instanceof Error ? error.message : "Failed to ask side question",
-        },
-      });
     }
   }
 
@@ -10325,29 +10112,10 @@ export class Session {
     });
   }
 
-  /** Only the connection that attached a Side Chat can use that conversation's queue. */
-  private async authorizeAgentQueue(agentId: string): Promise<(() => boolean) | undefined> {
-    const side = this.sideChatSubscriptions.get(agentId);
-    if (!side) {
-      const target = await this.resolveVisibleAgent(agentId);
-      if ("error" in target) throw new Error(target.error);
-      return;
-    }
-    const source = this.delivery.currentSource;
-    const attached = () =>
-      side.source === source &&
-      this.sideChatSubscriptions.get(agentId) === side &&
-      this.agentManager.isSideChatOpen(side.parentAgentId, agentId);
-    const record = await this.agentStorage.get(agentId);
-    if (!attached() || record?.archivedAt) throw new Error(`Unknown agent '${agentId}'`);
-    return attached;
-  }
-
   private handleAgentQueueSyncRequest(
     msg: Extract<SessionInboundMessage, { type: "agent.queue.sync.request" }>,
     source?: object,
   ): Promise<void> {
-    let attached: (() => boolean) | undefined;
     return handleSyncRequest({
       resource: AgentQueueCollection,
       backend: this.agentQueue,
@@ -10356,13 +10124,9 @@ export class Session {
       request: msg,
       sourceSocket: source,
       authorize: async ({ agentId }) => {
-        attached = await this.authorizeAgentQueue(agentId);
+        const target = await this.resolveVisibleAgent(agentId);
+        if ("error" in target) throw new Error(target.error);
       },
-      projectResponse: (result) => {
-        if (attached && !attached()) throw new Error("Side chat detached");
-        return result;
-      },
-      projectLive: (event) => (attached && !attached() ? null : event),
     });
   }
 
@@ -10370,7 +10134,8 @@ export class Session {
     msg: Extract<SessionInboundMessage, { type: "agent.queue.withdraw.request" }>,
   ): Promise<void> {
     try {
-      await this.authorizeAgentQueue(msg.agentId);
+      const target = await this.resolveVisibleAgent(msg.agentId);
+      if ("error" in target) throw new Error(target.error);
       const result = await this.agentMessages.withdraw(msg.agentId, msg.messageId);
       if (result.status === "withdrawn") await this.agentQueue.flush({ agentId: msg.agentId });
       this.emit({
@@ -10416,7 +10181,8 @@ export class Session {
     msg: Extract<SessionInboundMessage, { type: "agent.queue.promote.request" }>,
   ): Promise<void> {
     try {
-      await this.authorizeAgentQueue(msg.agentId);
+      const target = await this.resolveVisibleAgent(msg.agentId);
+      if ("error" in target) throw new Error(target.error);
       const outcome = await this.agentMessages.promote(
         msg.agentId,
         msg.messageId,
@@ -11620,8 +11386,6 @@ export class Session {
       this.unsubscribeAgentEvents();
       this.unsubscribeAgentEvents = null;
     }
-    for (const subscription of this.sideChatSubscriptions.values()) subscription.unsubscribe();
-    this.sideChatSubscriptions.clear();
     if (this.ownsAgentQueue) {
       this.agentQueue.close();
     }

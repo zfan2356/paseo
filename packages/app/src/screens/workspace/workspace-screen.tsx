@@ -44,7 +44,6 @@ import { useRouter, type Href } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { useTranslation } from "react-i18next";
 import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
-import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { Theme } from "@/styles/theme";
 import invariant from "tiny-invariant";
@@ -117,7 +116,6 @@ import { type ActionDeclined, type ActionInvocation, useActionHandler } from "@/
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { normalizeWorkspaceTabTarget, workspaceTabTargetsEqual } from "@/workspace-tabs/identity";
 import { useWorkspaceConversationSurface } from "@/conversation-surface/use-workspace-conversation-surface";
-import { useSideChatHeader } from "@/side-chat/use-side-chat-header";
 import { useVisibleAgentIds } from "./visible-agent-ids";
 import {
   getHostRuntimeStore,
@@ -313,7 +311,6 @@ function buildWorkspaceFileLocation(
 }
 
 const ThemedArrowLeftRight = withUnistyles(ArrowLeftRight);
-const ThemedMessageCircleQuestionMark = withUnistyles(MessageCircleQuestionMark);
 
 const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const extraMutedColorMapping = (theme: Theme) => ({
@@ -3048,13 +3045,6 @@ function WorkspaceScreenContent({
   });
   const conversationViewSwitch = conversationView.chrome;
 
-  const sideChatHeader = useSideChatHeader({
-    serverId: normalizedServerId,
-    workspaceKey: persistenceKey,
-    activeTab: activeTabDescriptor,
-    isConnected,
-  });
-
   const headerRight = useMemo(
     () => (
       <View
@@ -3077,31 +3067,6 @@ function WorkspaceScreenContent({
               const active = hovered || pressed;
               const colorMapping = active ? foregroundColorMapping : extraMutedColorMapping;
               return <ThemedArrowLeftRight size={isMobile ? 20 : 16} uniProps={colorMapping} />;
-            }}
-          </HeaderToggleButton>
-        ) : null}
-        {sideChatHeader.show ? (
-          <HeaderToggleButton
-            testID="workspace-toggle-side-chat"
-            onPress={sideChatHeader.toggle}
-            tooltipLabel={t("agentPanel.sideChat.history")}
-            tooltipKeys={[]}
-            tooltipSide="bottom"
-            style={isMobile ? styles.headerActionButton : styles.compactHeaderActionButton}
-            disabled={sideChatHeader.disabled}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={t("agentPanel.sideChat.history")}
-          >
-            {({ hovered, pressed }) => {
-              const active = hovered || pressed || sideChatHeader.isOpen;
-              const colorMapping = active ? foregroundColorMapping : extraMutedColorMapping;
-              return (
-                <ThemedMessageCircleQuestionMark
-                  size={isMobile ? 20 : 16}
-                  uniProps={colorMapping}
-                />
-              );
             }}
           </HeaderToggleButton>
         ) : null}
@@ -3143,10 +3108,6 @@ function WorkspaceScreenContent({
       conversationViewSwitch,
       t,
       conversationView.onToggle,
-      sideChatHeader.show,
-      sideChatHeader.disabled,
-      sideChatHeader.isOpen,
-      sideChatHeader.toggle,
       workspaceDescriptor,
       normalizedServerId,
       normalizedWorkspaceId,
@@ -3296,6 +3257,19 @@ function WorkspaceScreenContent({
     ],
   );
   // Without a pane's tabs (above a split) the header carries workspace controls only: split panes
+  const compactHeaderAgentActions = useMemo(
+    () =>
+      conversationViewSwitch.show ? (
+        <DropdownMenuItem
+          testID="workspace-toggle-agent-conversation-view"
+          disabled={conversationViewSwitch.disabled}
+          onSelect={conversationView.onToggle}
+        >
+          {t(conversationViewSwitch.labelKey)}
+        </DropdownMenuItem>
+      ) : null,
+    [conversationView.onToggle, conversationViewSwitch, t],
+  );
   // keep their tab rails.
   const renderCompactWorkspaceHeader = useCallback(
     (paneTabs: WorkspaceCompactHeaderTabs | null, actionsOnly = false) => {
@@ -3320,28 +3294,7 @@ function WorkspaceScreenContent({
             normalizedServerId={normalizedServerId}
             normalizedWorkspaceId={normalizedWorkspaceId}
             scripts={compactHeaderScripts}
-            agentActions={
-              <>
-                {conversationViewSwitch.show ? (
-                  <DropdownMenuItem
-                    testID="workspace-toggle-agent-conversation-view"
-                    disabled={conversationViewSwitch.disabled}
-                    onSelect={conversationView.onToggle}
-                  >
-                    {t(conversationViewSwitch.labelKey)}
-                  </DropdownMenuItem>
-                ) : null}
-                {sideChatHeader.show ? (
-                  <DropdownMenuItem
-                    testID="workspace-toggle-side-chat"
-                    disabled={sideChatHeader.disabled}
-                    onSelect={sideChatHeader.toggle}
-                  >
-                    {t("agentPanel.sideChat.history")}
-                  </DropdownMenuItem>
-                ) : null}
-              </>
-            }
+            agentActions={compactHeaderAgentActions}
             currentBranchName={currentBranchName}
             showWorkspaceSetup={showWorkspaceSetup}
             showCreateBrowserTab={showCreateBrowserTab}
@@ -3366,12 +3319,7 @@ function WorkspaceScreenContent({
       toggleFocusMode,
       canOpenImportSheet,
       compactHeaderScripts,
-      conversationViewSwitch,
-      conversationView.onToggle,
-      sideChatHeader.show,
-      sideChatHeader.disabled,
-      sideChatHeader.toggle,
-      t,
+      compactHeaderAgentActions,
       createTerminalDisabled,
       currentBranchName,
       handleCopyBranchName,

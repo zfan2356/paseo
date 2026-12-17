@@ -162,16 +162,6 @@ const manifests = {
       toParams: ({ parentAgentId, subagentId }) => ({ parentAgentId, subagentId }),
     }),
   },
-  side_chat: {
-    kind: "side_chat",
-    supportedHosts: ["main", "explorer"],
-    showCloseButton: true,
-    singleton: false,
-    oneTabPerInstance: true,
-    compactSheet: null,
-    resourceKey: (target) => target.parentAgentId,
-    public: null,
-  },
   terminal: {
     kind: "terminal",
     supportedHosts: ["main", "explorer"],

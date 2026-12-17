@@ -386,19 +386,6 @@ export const ptBR: TranslationResources = {
     },
   },
   agentPanel: {
-    sideChat: {
-      history: "Histórico de conversas",
-      newConversation: "Nova conversa",
-      emptyHistory: "Nenhuma conversa lateral. Crie uma para começar.",
-      backToHistory: "Voltar ao histórico",
-      upgradeRequired: "Atualize o daemon para usar o histórico de conversas laterais.",
-      title: "Chat lateral",
-      inputPlaceholder: "Faça uma pergunta rápida…",
-      send: "Enviar",
-      empty: "Faça uma pergunta rápida sem interromper o trabalho do agente.",
-      noResponse: "Nenhuma resposta recebida",
-      fallbackNotice: "Respondido por um modelo alternativo",
-    },
     states: {
       notFound: "Agente não encontrado",
       failedToLoad: "Falha ao carregar agente",
@@ -989,8 +976,6 @@ export const ptBR: TranslationResources = {
         forkToCodexTerminal: "Bifurcar conversa para o terminal Codex",
         switchToTuiView: "Alternar para a visão TUI",
         switchToAgentView: "Alternar para a visão do Agent",
-        openSideChat: "Abrir chat lateral",
-        closeSideChat: "Fechar chat lateral",
         newBrowser: "Nova aba de navegador",
         importSession: "Importar sessão",
         copyPath: "Copiar caminho do workspace",

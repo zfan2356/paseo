@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { LoadingState } from "@/components/ui/loading-state";
 import type { DaemonClient, DaemonHelloRejection } from "@getpaseo/client/internal/daemon-client";
-import { SIDE_CHAT_PARENT_LABEL } from "@getpaseo/protocol/agent-labels";
 import type { TFunction } from "i18next";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import React, {
@@ -21,7 +20,6 @@ import React, {
 import { useTranslation } from "react-i18next";
 import { StyleSheet as RNStyleSheet, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { SideChatOverlay, useSideChatOverlayState } from "@/side-chat/panel";
 import invariant from "tiny-invariant";
 import { shallow, useShallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
@@ -38,7 +36,6 @@ import { Composer } from "@/composer";
 import type { ComposerInputMode } from "@/composer/input-mode";
 import { AgentCommandsProvider } from "@/agent-commands";
 import {
-  LocalComposerEditingScope,
   useComposerEditingSession,
   useComposerFullscreen,
   type ComposerEditingSession,
@@ -391,9 +388,7 @@ function renderChatAgentNonReadyView(args: {
 }
 
 function shouldStoreFetchedAgentInActiveDirectory(agent: Agent): boolean {
-  return (
-    !agent.archivedAt && !agent.labels[SIDE_CHAT_PARENT_LABEL] && Boolean(agent.projectPlacement)
-  );
+  return !agent.archivedAt && Boolean(agent.projectPlacement);
 }
 
 type FetchAgentResult = Awaited<ReturnType<DaemonClient["fetchAgent"]>>;
@@ -599,7 +594,6 @@ export function AgentPanelContent({
   surface,
   isPaneFocused,
   onOpenWorkspaceFile,
-  showSideChat = true,
 }: {
   serverId: string;
   workspaceId: string;
@@ -607,7 +601,6 @@ export function AgentPanelContent({
   surface: ConversationSurface;
   isPaneFocused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
-  showSideChat?: boolean;
 }) {
   const { t } = useTranslation();
   const resolvedAgentId = resolveConversationAgentId(target);
@@ -666,7 +659,6 @@ export function AgentPanelContent({
       connectionStatus={connectionStatus}
       isConnectionRefused={runtimeHelloRejection !== null}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
-      showSideChat={showSideChat && surface.kind === "pane"}
     />
   );
 }
@@ -682,7 +674,6 @@ function AgentPanelBody({
   connectionStatus,
   isConnectionRefused,
   onOpenWorkspaceFile,
-  showSideChat,
 }: {
   serverId: string;
   workspaceId: string;
@@ -694,7 +685,6 @@ function AgentPanelBody({
   connectionStatus: HostRuntimeConnectionStatus;
   isConnectionRefused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
-  showSideChat: boolean;
 }) {
   const { t } = useTranslation();
   const agentId = resolveConversationAgentId(target);
@@ -829,29 +819,7 @@ function AgentPanelBody({
       connectionStatus={connectionStatus}
       isConnectionRefused={isConnectionRefused}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
-      showSideChat={showSideChat}
     />
-  );
-}
-
-interface SideChatAgentContentProps extends Omit<
-  React.ComponentProps<typeof AgentPanelContent>,
-  "target" | "surface" | "showSideChat"
-> {
-  agentId: string;
-}
-
-export function SideChatAgentContent({ agentId, ...props }: SideChatAgentContentProps) {
-  const { host, tabId } = usePaneContext();
-  const target = useMemo<ConversationTarget>(() => ({ kind: "agent", agentId }), [agentId]);
-  const surface = useMemo<ConversationSurface>(
-    () => ({ kind: "pane", id: tabId, host }),
-    [host, tabId],
-  );
-  return (
-    <LocalComposerEditingScope key={agentId}>
-      <AgentPanelContent {...props} target={target} surface={surface} showSideChat={false} />
-    </LocalComposerEditingScope>
   );
 }
 
@@ -906,7 +874,6 @@ function ChatAgentContent({
   connectionStatus,
   isConnectionRefused,
   onOpenWorkspaceFile,
-  showSideChat,
 }: {
   serverId: string;
   workspaceId: string;
@@ -918,18 +885,11 @@ function ChatAgentContent({
   connectionStatus: HostRuntimeConnectionStatus;
   isConnectionRefused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
-  showSideChat: boolean;
 }) {
   const { t } = useTranslation();
   const tabId = surface.id;
   const agentId = resolveConversationAgentId(target);
   const isPaneVisible = useRetainedPanelActive();
-  const { showSideChatOverlay, isConversationFocused } = useSideChatOverlayState({
-    serverId,
-    agentId,
-    enabled: showSideChat,
-    isPaneFocused,
-  });
   const { api: toastApi, toast: toastState, dismiss: dismissToast } = useToastHost();
   const { isArchivingAgent } = useArchiveAgent();
   const streamViewRef = useRef<AgentStreamViewHandle>(null);
@@ -1036,7 +996,7 @@ function ChatAgentContent({
     isAgentDataReady: agentHistorySyncGeneration === historySyncGeneration,
     requiresAttention: agentState.requiresAttention,
     attentionReason: agentState.attentionReason,
-    isScreenFocused: surfaceClearsAttention(surface, isConversationFocused),
+    isScreenFocused: surfaceClearsAttention(surface, isPaneFocused),
     focusRequest,
     onError: reportAttentionError,
   });
@@ -1280,8 +1240,7 @@ function ChatAgentContent({
       agentId={agentId ?? tabId}
       draft={draft}
       surface={surface}
-      isPaneFocused={isConversationFocused}
-      sideChatHasFocus={isPaneFocused}
+      isPaneFocused={isPaneFocused}
       isArchivingCurrentAgent={isArchivingCurrentAgent}
       agentState={agentState}
       effectiveAgent={effectiveAgent}
@@ -1303,7 +1262,6 @@ function ChatAgentContent({
       onAttentionInputFocus={attentionController.clearOnInputFocus}
       onAttentionPromptSend={attentionController.clearOnPromptSend}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
-      showSideChatOverlay={showSideChatOverlay}
     />
   );
 }
@@ -1315,7 +1273,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   draft,
   surface,
   isPaneFocused,
-  sideChatHasFocus,
   isArchivingCurrentAgent,
   agentState,
   effectiveAgent,
@@ -1337,7 +1294,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus,
   onAttentionPromptSend,
   onOpenWorkspaceFile,
-  showSideChatOverlay,
 }: {
   serverId: string;
   workspaceId: string;
@@ -1346,7 +1302,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   draft: DraftConversation | null;
   surface: ConversationSurface;
   isPaneFocused: boolean;
-  sideChatHasFocus: boolean;
   isArchivingCurrentAgent: boolean;
   agentState: ChatAgentSelectedState;
   effectiveAgent: AgentScreenAgent | null;
@@ -1368,7 +1323,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus: () => void;
   onAttentionPromptSend: () => void;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
-  showSideChatOverlay: boolean;
 }) {
   const { t } = useTranslation();
   const showsComposer = draft !== null || surfaceShowsComposer(surface);
@@ -1449,18 +1403,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
       attachmentFocusRequestId,
       composerState,
     ],
-  );
-  const renderSideChatAgent = useCallback(
-    (sideAgentId: string) => (
-      <SideChatAgentContent
-        serverId={serverId}
-        workspaceId={workspaceId}
-        agentId={sideAgentId}
-        isPaneFocused={sideChatHasFocus}
-        onOpenWorkspaceFile={onOpenWorkspaceFile}
-      />
-    ),
-    [sideChatHasFocus, onOpenWorkspaceFile, serverId, workspaceId],
   );
   const parentCallout = parentAgentId ? (
     <ParentAgentCallout serverId={serverId} parentAgentId={parentAgentId} />
@@ -1600,14 +1542,6 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
       ) : null}
       <View style={styles.root} collapsable={false}>
         {dock}
-
-        {showSideChatOverlay ? (
-          <SideChatOverlay
-            serverId={serverId}
-            agentId={agentId}
-            renderAgent={renderSideChatAgent}
-          />
-        ) : null}
 
         {isArchivingCurrentAgent ? (
           <View style={styles.archivingOverlay} testID="agent-archiving-overlay">

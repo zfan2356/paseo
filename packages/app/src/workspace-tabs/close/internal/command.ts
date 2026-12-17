@@ -14,8 +14,6 @@ import {
   type ListTerminalsPayload,
 } from "@/screens/workspace/terminals/state";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
-import { closeSideChatPanel } from "@/side-chat/lifecycle";
-import { sideChatKey } from "@/side-chat/model";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { hasUnsavedDraft, useDraftStore } from "@/stores/draft-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -43,10 +41,7 @@ export interface WorkspaceTabClosePorts {
   reportError: (message: string) => void;
   getClient: (
     serverId: string,
-  ) => Pick<
-    DaemonClient,
-    "killTerminal" | "updateAgent" | "closeItems" | "closeAgentSideChat"
-  > | null;
+  ) => Pick<DaemonClient, "killTerminal" | "updateAgent" | "closeItems"> | null;
   queryClient: QueryClient;
 }
 
@@ -294,20 +289,10 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     removeTab(workspaceKey, serverId, tabId, { kind: "agent", agentId });
 
     if (closePolicy.kind === "archive-on-close") {
+      // A failed archive restores the agent inside archiveAgent.
       void archiveAgent(ports.queryClient, { serverId, agentId }).catch(() => {});
     }
     return true;
-  }
-
-  async function detachSideChat(serverId: string, parentAgentId: string): Promise<void> {
-    await closeSideChatPanel({
-      key: sideChatKey(serverId, parentAgentId),
-      serverId,
-      parentAgentId,
-      client: ports.getClient(serverId),
-    }).catch((error) => {
-      ports.reportError(error instanceof Error ? error.message : i18n.t("common.errors.error"));
-    });
   }
 
   /** Closes one tab after its guards, then releases what it owns. Resolves true once removed. */
@@ -346,12 +331,6 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
       return whileClosing(workspaceKey, tabId, () =>
         closeAgentTab({ workspaceKey, serverId, tabId, agentId }),
       );
-    }
-    if (target.kind === "side_chat") {
-      return whileClosing(workspaceKey, tabId, async () => {
-        await detachSideChat(serverId, target.parentAgentId);
-        return removeTab(workspaceKey, serverId, tabId, target);
-      });
     }
     return removeTab(workspaceKey, serverId, tabId, target);
   }
@@ -421,10 +400,8 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
           await archiveAgent(ports.queryClient, { serverId, agentId });
         }
       },
-      closeWorkspaceTabWithCleanup: async ({ tabId, target }) => {
-        if (!target) return;
-        if (target.kind === "side_chat") await detachSideChat(serverId, target.parentAgentId);
-        removeTab(workspaceKey, serverId, tabId, target);
+      closeWorkspaceTabWithCleanup: ({ tabId, target }) => {
+        if (target) removeTab(workspaceKey, serverId, tabId, target);
       },
       logLabel,
       warn: (warning, payload) => {

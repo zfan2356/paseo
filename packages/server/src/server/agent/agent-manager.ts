@@ -35,7 +35,6 @@ import {
   isDelegatedAgent,
   isOpenAgentTabLabel,
   PARENT_AGENT_ID_LABEL,
-  SIDE_CHAT_PARENT_LABEL,
 } from "@getpaseo/protocol/agent-labels";
 import type { Logger } from "pino";
 import type { ProviderPaseoToolsPolicy } from "@getpaseo/protocol/provider-config";
@@ -77,7 +76,6 @@ import {
   type AgentRunResult,
   type AgentSession,
   type AgentSessionConfig,
-  type AgentSideQuestionResult,
   type SteerResult,
   type AgentStreamEvent,
   type AgentTimelineItem,
@@ -107,12 +105,6 @@ import {
   foldHookFeatureValues,
   type ProviderOptionsPatch,
 } from "./option-controls.js";
-import {
-  getSideChatParentId,
-  isEphemeralAgent,
-  SideChatIndependentArchiveError,
-  SideChatIndependentUnarchiveError,
-} from "./side-chat-history.js";
 import { answerFromToolPolicy, inheritToolPolicy, preapprovedMcpTools } from "./tool-policy.js";
 import {
   appendUniquePreviousSession,
@@ -194,12 +186,7 @@ import {
 } from "./background-work/index.js";
 import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
 import { withTimeout } from "../../utils/promise-timeout.js";
-import {
-  buildConfigOverrides,
-  buildSessionConfig,
-  extractAttention,
-  extractTimestamps,
-} from "../persistence-hooks.js";
+import { buildSessionConfig, extractAttention } from "../persistence-hooks.js";
 
 const RELOAD_SESSION_CLOSE_TIMEOUT_MS = 3_000;
 const INTERRUPT_SESSION_TIMEOUT_MS = 30_000;
@@ -1405,7 +1392,6 @@ export class AgentManager {
   >();
   private readonly lifecycleMutationTails = new Map<string, LifecycleMutationTail>();
   private readonly pendingCancellations = new Map<string, Promise<unknown>>();
-  private readonly inFlightSideChatOpensByParent = new Map<string, Set<Promise<ManagedAgent>>>();
   private readonly externalRuntimeOwners = new Map<string, string>();
   private readonly activeStopCancellations = new WeakMap<TrackedAgentRun, ActiveStopCancellation>();
   private readonly timedOutStopRuns = new WeakSet<TrackedAgentRun>();
@@ -2813,7 +2799,7 @@ export class AgentManager {
     // agent whose working directory may be gone.
     const record = this.registry ? await this.registry.get(resolvedAgentId) : null;
     const purpose = await resolveResumePurpose(record, resumeOptions?.purpose, mergedConfig.cwd);
-    const currentResumeOptions = { ...resumeOptions, purpose } satisfies AgentResumeSessionOptions;
+    const currentResumeOptions = { purpose } satisfies AgentResumeSessionOptions;
     const resumeSource = record ?? options;
     const entity = agentEntityData(resumeSource);
 
@@ -2857,7 +2843,6 @@ export class AgentManager {
     );
     if (purpose === "history") this.historySessions.add(session);
     await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
-    const persistence = await this.resolveResumedPersistence(session, handle, purpose);
     const registered = await this.registerSession(session, storedConfig, resolvedAgentId, {
       launchedOptions,
       ...options,
@@ -2874,32 +2859,15 @@ export class AgentManager {
         : {}),
       workspaceId,
       launchEnv,
-      persistence,
+      persistence:
+        purpose === "interactive" && session.persistenceUpdatedOnResume
+          ? (session.describePersistence() ?? handle)
+          : handle,
       restoring: true,
-      // A side chat's native history includes the main conversation it forked.
-      importMissingHistory: !getSideChatParentId(entity),
+      importMissingHistory: true,
     });
     this.syncAgentMcpTokenAfterLaunch(resolvedAgentId, providerLaunchConfig);
     return await this.settleStoredRewind(registered);
-  }
-
-  private async resolveResumedPersistence(
-    session: AgentSession,
-    handle: AgentPersistenceHandle,
-    purpose: AgentResumePurpose,
-  ): Promise<AgentPersistenceHandle> {
-    if (!handle.sideChatForkPending) {
-      if (purpose === "interactive" && session.persistenceUpdatedOnResume) {
-        return session.describePersistence() ?? handle;
-      }
-      return handle;
-    }
-    const realized = session.describePersistence();
-    if (realized && !realized.sideChatForkPending && realized.sessionId !== handle.sessionId) {
-      return realized;
-    }
-    await this.closeUnregisteredSession(session);
-    throw new Error("Side chat fork did not produce a resumable conversation");
   }
 
   importProviderSession(input: {
@@ -3979,9 +3947,8 @@ export class AgentManager {
   private runtimeHasNoPendingWork(agent: LiveManagedAgent): boolean {
     return (
       (agent.lifecycle === "idle" || agent.lifecycle === "error") &&
-      !isEphemeralAgent(agent) &&
+      !agent.internal &&
       agent.activeForegroundTurnId === null &&
-      !this.inFlightSideChatOpensByParent.has(agent.id) &&
       !this.runs.hasRun(agent.id) &&
       !this.providerSwitchReservations.has(agent.id) &&
       !agent.pendingTurnClaim &&
@@ -4021,10 +3988,6 @@ export class AgentManager {
     options?: { emitState?: boolean },
   ): Promise<ManagedAgentClosed | null> {
     const agent = this.requireAgent(agentId);
-    const sideChatOpens = Array.from(this.inFlightSideChatOpensByParent.get(agentId) ?? []);
-    if (sideChatOpens.length > 0) {
-      await Promise.allSettled(sideChatOpens);
-    }
     this.logger.trace(
       {
         agentId,
@@ -4101,9 +4064,7 @@ export class AgentManager {
 
   async archiveAgentForClient(agentId: string): Promise<{ archivedAt: string }> {
     return this.runAgentArchive(agentId, undefined, async () => {
-      const agent = this.getAgent(agentId);
-      if (agent) {
-        await this.assertSideChatArchiveAllowed(agent);
+      if (this.getAgent(agentId)) {
         if (this.hasInFlightRun(agentId)) await this.cancelAgentRun(agentId);
         await this.clearAgentAttentionUnlocked(agentId).catch(() => undefined);
       }
@@ -4126,32 +4087,9 @@ export class AgentManager {
     return result;
   }
 
-  private async assertSideChatArchiveAllowed(
-    agent: { labels?: Record<string, string> | null },
-    cascadeFromParentId?: string,
-  ): Promise<void> {
-    const parentId = getSideChatParentId(agent);
-    if (!parentId) return;
-    if (cascadeFromParentId === parentId) return;
-    const parent = await this.registry?.get(parentId);
-    if (parent?.archivedAt) return;
-    throw new SideChatIndependentArchiveError(parentId);
-  }
-
-  private async assertSideChatUnarchiveAllowed(
-    agent: { labels?: Record<string, string> | null },
-    cascadeFromParentId?: string,
-  ): Promise<void> {
-    const parentId = getSideChatParentId(agent);
-    if (!parentId) return;
-    if (cascadeFromParentId === parentId) return;
-    throw new SideChatIndependentUnarchiveError(parentId);
-  }
-
   private async archiveAgentUnlocked(
     agentId: string,
     requestedArchivedAt?: string,
-    cascadeFromParentId?: string,
   ): Promise<{ archivedAt: string }> {
     const agent = this.agents.get(agentId);
     if (!agent) {
@@ -4170,7 +4108,6 @@ export class AgentManager {
           const archived = await this.archiveSnapshotUnlocked(
             agentId,
             requestedArchivedAt ?? new Date().toISOString(),
-            cascadeFromParentId,
           );
           if (!archived.archivedAt) {
             throw new Error(`Agent missing archivedAt after archive: ${agentId}`);
@@ -4181,7 +4118,7 @@ export class AgentManager {
       validateAgentId(agentId, "archiveAgent");
       throw new Error(`Unknown agent '${agentId}'`);
     }
-    if (isEphemeralAgent(agent)) {
+    if (agent.internal) {
       // Nothing about an internal agent is on disk, and archiving must not put
       // it there. Its final snapshot is kept in memory for a while (see
       // getRetiredInternalAgent); the runtime is closed and the committed
@@ -4201,7 +4138,6 @@ export class AgentManager {
     if (!this.registry) {
       throw new Error("Agent storage is not configured");
     }
-    await this.assertSideChatArchiveAllowed(agent, cascadeFromParentId);
 
     await this.registry.applySnapshot(agent, {
       internal: agent.internal,
@@ -4242,33 +4178,39 @@ export class AgentManager {
       if (record.archivedAt) {
         continue;
       }
-      const isSideChat = getSideChatParentId(record) === parentAgentId;
-      const isMcpChild = record.labels?.[PARENT_AGENT_ID_LABEL] === parentAgentId;
-      if (!isSideChat && !isMcpChild) {
+      if (record.labels?.[PARENT_AGENT_ID_LABEL] !== parentAgentId) {
         continue;
       }
       const child = await registry.get(record.id);
-      if (!child || child.archivedAt) {
+      if (!child || child.archivedAt || child.labels?.[PARENT_AGENT_ID_LABEL] !== parentAgentId) {
         continue;
       }
-      const stillSideChat = getSideChatParentId(child) === parentAgentId;
-      const stillMcpChild = child.labels?.[PARENT_AGENT_ID_LABEL] === parentAgentId;
-      if (!stillSideChat && !stillMcpChild) {
-        continue;
-      }
-      await this.runLifecycleMutation(child.id, () =>
-        this.archiveCascadedChild(parent, child.id, parentAgentId),
-      );
+      await this.runLifecycleMutation(child.id, async () => {
+        const currentChild = await registry.get(child.id);
+        if (
+          !currentChild ||
+          currentChild.archivedAt ||
+          currentChild.labels?.[PARENT_AGENT_ID_LABEL] !== parentAgentId
+        ) {
+          return;
+        }
+        if (shouldDetachFromArchivedParent(parent, currentChild)) {
+          const detached = await this.detachAgentUnlocked(currentChild.id);
+          if (!detached.live) {
+            this.dispatchStoredAgentState(detached.record);
+          }
+        } else if (this.agents.has(currentChild.id)) {
+          await this.archiveAgentUnlocked(currentChild.id, parent.archivedAt);
+        } else {
+          await this.archiveSnapshotUnlocked(currentChild.id, parent.archivedAt);
+        }
+      });
     }
     // Internal children never reach storage, so the scan above cannot see them.
     // They have no tab to keep open and no listing to detach into, so they
     // always archive with the parent.
     for (const child of Array.from(this.agents.values())) {
-      if (
-        !child.internal ||
-        getSideChatParentId(child) ||
-        getParentAgentIdFromLabels(child.labels) !== parentAgentId
-      ) {
+      if (!child.internal || getParentAgentIdFromLabels(child.labels) !== parentAgentId) {
         continue;
       }
       await this.runLifecycleMutation(child.id, async () => {
@@ -4278,38 +4220,6 @@ export class AgentManager {
         }
         await this.archiveAgentUnlocked(current.id, parent.archivedAt);
       });
-    }
-  }
-
-  private async archiveCascadedChild(
-    parent: Pick<ArchivedStoredAgentRecord, "id" | "workspaceId" | "archivedAt">,
-    childId: string,
-    parentAgentId: string,
-  ): Promise<void> {
-    const currentChild = await this.requireRegistry().get(childId);
-    if (!currentChild || currentChild.archivedAt) {
-      return;
-    }
-    const currentIsSideChat = getSideChatParentId(currentChild) === parentAgentId;
-    const currentIsMcpChild = currentChild.labels?.[PARENT_AGENT_ID_LABEL] === parentAgentId;
-    if (!currentIsSideChat && !currentIsMcpChild) {
-      return;
-    }
-    if (currentIsSideChat) {
-      if (this.agents.has(currentChild.id)) {
-        await this.archiveAgentUnlocked(currentChild.id, parent.archivedAt, parentAgentId);
-      } else {
-        await this.archiveSnapshotUnlocked(currentChild.id, parent.archivedAt, parentAgentId);
-      }
-      return;
-    }
-    if (shouldDetachFromArchivedParent(parent, currentChild)) {
-      const detached = await this.detachAgentUnlocked(currentChild.id);
-      if (!detached.live) this.dispatchStoredAgentState(detached.record);
-    } else if (this.agents.has(currentChild.id)) {
-      await this.archiveAgentUnlocked(currentChild.id, parent.archivedAt);
-    } else {
-      await this.archiveSnapshotUnlocked(currentChild.id, parent.archivedAt);
     }
   }
 
@@ -4900,13 +4810,12 @@ export class AgentManager {
   private async archiveSnapshotUnlocked(
     agentId: string,
     archivedAt: string,
-    cascadeFromParentId?: string,
   ): Promise<StoredAgentRecord> {
     const registry = this.requireRegistry();
     // A stored-only archive can have waited behind a persisted resume. Reuse the
     // live archive transition so its newly acquired runtime is closed as well.
     if (this.agents.has(agentId)) {
-      await this.archiveAgentUnlocked(agentId, archivedAt, cascadeFromParentId);
+      await this.archiveAgentUnlocked(agentId, archivedAt);
       const archivedRecord = await registry.get(agentId);
       if (!archivedRecord) throw new Error(`Agent not found: ${agentId}`);
       return archivedRecord;
@@ -4916,7 +4825,6 @@ export class AgentManager {
     if (!record) {
       throw new Error(`Agent not found: ${agentId}`);
     }
-    await this.assertSideChatArchiveAllowed(record, cascadeFromParentId);
 
     // Archiving is the agent's latest change, as markRecordArchived records it for a loaded agent.
     const nextRecord = await this.persistArchivedRecord(record, {
@@ -4949,14 +4857,12 @@ export class AgentManager {
   private async unarchiveSnapshotUnlocked(
     agentId: string,
     updates?: { workspaceId?: string; labels?: AgentLabelPatch },
-    cascadeFromParentId?: string,
   ): Promise<boolean> {
     const registry = this.requireRegistry();
     const record = await registry.get(agentId);
     if (!record || !record.archivedAt) {
       return false;
     }
-    await this.assertSideChatUnarchiveAllowed(record, cascadeFromParentId);
 
     // Close and native restore share the lifecycle lane with persisted resume.
     // No new history or interactive runtime can acquire the writer between them.
@@ -4976,7 +4882,6 @@ export class AgentManager {
         ...(updates?.labels ? { labels: applyRecordPatch(record.labels, updates.labels) } : {}),
         archivedAt: null,
         updatedAt: new Date().toISOString(),
-        ...(getSideChatParentId(record) ? { internal: true } : {}),
       };
       await registry.upsert(nextRecord);
     } catch (error) {
@@ -4992,23 +4897,7 @@ export class AgentManager {
       // Same publication archiveSnapshot makes, so a stored-only agent reappears for every client.
       this.dispatchStoredAgentState(nextRecord);
     }
-    await this.cascadeUnarchiveSideChats(agentId);
     return true;
-  }
-
-  private async cascadeUnarchiveSideChats(parentAgentId: string): Promise<void> {
-    const registry = this.registry;
-    if (!registry) {
-      return;
-    }
-    const records = await registry.listAll();
-    for (const record of records) {
-      if (!record.archivedAt) continue;
-      if (getSideChatParentId(record) !== parentAgentId) continue;
-      await this.runLifecycleMutation(record.id, () =>
-        this.unarchiveSnapshotUnlocked(record.id, undefined, parentAgentId),
-      );
-    }
   }
 
   async unarchiveSnapshotByHandle(handle: AgentPersistenceHandle): Promise<void> {
@@ -6853,172 +6742,6 @@ export class AgentManager {
   }
 
   /**
-   * Ask the provider a quick side question grounded in the agent's live
-   * conversation context. Runs alongside any foreground turn: no run lock,
-   * no timeline writes, no persistence.
-   */
-  async askSideQuestion(
-    agentId: string,
-    question: string,
-  ): Promise<AgentSideQuestionResult | null> {
-    const agent = this.requireSessionAgent(agentId);
-    const session = agent.session;
-    if (!session.capabilities.supportsSideQuestion || !session.askSideQuestion) {
-      throw new Error("Provider does not support side questions");
-    }
-    return await session.askSideQuestion({ question });
-  }
-
-  openSideChat(parentAgentId: string, sideAgentId?: string): Promise<ManagedAgent> {
-    if (sideAgentId) {
-      return this.runLifecycleMutation(sideAgentId, () =>
-        this.resumeStoredSideChat(parentAgentId, sideAgentId),
-      );
-    }
-    if (this.inFlightAgentCloses.has(parentAgentId)) {
-      throw new Error(`Agent '${parentAgentId}' is closing`);
-    }
-
-    const open = this.openSideChatRuntime(parentAgentId);
-    const opens =
-      this.inFlightSideChatOpensByParent.get(parentAgentId) ?? new Set<Promise<ManagedAgent>>();
-    opens.add(open);
-    this.inFlightSideChatOpensByParent.set(parentAgentId, opens);
-    const clearOpen = () => {
-      const currentOpens = this.inFlightSideChatOpensByParent.get(parentAgentId);
-      currentOpens?.delete(open);
-      if (currentOpens?.size === 0) {
-        this.inFlightSideChatOpensByParent.delete(parentAgentId);
-      }
-    };
-    void open.then(clearOpen, clearOpen);
-    return open;
-  }
-
-  private async openSideChatRuntime(parentAgentId: string): Promise<ManagedAgent> {
-    const parent = this.requirePublicAgent(parentAgentId);
-    const session = parent.session;
-    if (!session.forkForSideChat || !session.disposeSideChatFork) {
-      throw new Error("Provider does not support forked side chats");
-    }
-
-    const sideAgentId = validateAgentId(this.idFactory(), "openSideChat");
-    let handle = await session.forkForSideChat();
-    const dispose = session.disposeSideChatFork.bind(session);
-    try {
-      await this.resumeAgentFromPersistence(
-        handle,
-        { ...parent.config, title: "Side chat", internal: true },
-        sideAgentId,
-        {
-          workspaceId: parent.workspaceId,
-          labels: { [SIDE_CHAT_PARENT_LABEL]: parentAgentId },
-          internal: true,
-        },
-        // A pending handle points at the fork SOURCE; the provider forks it
-        // inside the side agent's own process during connect.
-        handle.sideChatForkPending ? { sideChatForkFromThreadId: handle.sessionId } : undefined,
-      );
-      const sideAgent = this.requireSessionAgent(sideAgentId);
-      handle = sideAgent.persistence ?? handle;
-      if (this.inFlightAgentCloses.has(parentAgentId)) {
-        throw new Error(`Agent '${parentAgentId}' is closing`);
-      }
-      return sideAgent;
-    } catch (error) {
-      for (const cleanup of [
-        () => this.closeAgent(sideAgentId),
-        () => this.deleteAgentState(sideAgentId),
-        () => this.registry?.remove(sideAgentId),
-        () => dispose(handle),
-      ]) {
-        try {
-          await cleanup();
-        } catch (cleanupError) {
-          this.logger.warn(
-            { err: cleanupError, parentAgentId, sideAgentId },
-            "Failed to discard incomplete side chat",
-          );
-        }
-      }
-      throw error;
-    }
-  }
-
-  isSideChatOpen(parentAgentId: string, sideAgentId: string): boolean {
-    const agent = this.agents.get(sideAgentId);
-    return (
-      !!agent &&
-      !this.inFlightAgentCloses.has(sideAgentId) &&
-      getSideChatParentId(agent) === parentAgentId
-    );
-  }
-
-  async closeSideChat(parentAgentId: string, sideAgentId: string): Promise<void> {
-    await this.getStoredSideChat(parentAgentId, sideAgentId);
-    await this.closeAgent(sideAgentId);
-  }
-
-  private async getStoredSideChat(
-    parentAgentId: string,
-    sideAgentId: string,
-  ): Promise<StoredAgentRecord> {
-    const record = await this.requireRegistry().get(sideAgentId);
-    if (!record || getSideChatParentId(record) !== parentAgentId) {
-      throw new Error(`Unknown side chat '${sideAgentId}' for agent '${parentAgentId}'`);
-    }
-    return record;
-  }
-
-  private async resumeStoredSideChat(
-    parentAgentId: string,
-    sideAgentId: string,
-  ): Promise<ManagedAgent> {
-    let record = await this.getStoredSideChat(parentAgentId, sideAgentId);
-    if (record.archivedAt) {
-      const parent = await this.requireRegistry().get(parentAgentId);
-      if (parent?.archivedAt) {
-        throw new SideChatIndependentUnarchiveError(parentAgentId);
-      }
-      await this.unarchiveSnapshotUnlocked(sideAgentId, undefined, parentAgentId);
-      record = await this.getStoredSideChat(parentAgentId, sideAgentId);
-    }
-    const live = this.agents.get(sideAgentId);
-    if (live) return live;
-    if (!record.persistence) throw new Error("Side chat has no resumable provider session");
-    // openSideChat already holds this agent's lifecycle lane; the queued public
-    // resume would wait on the lane it is called from.
-    return this.trackAgentRegistrationOperation(
-      this.resumeAgentFromPersistenceInternal(
-        record.persistence,
-        { ...buildConfigOverrides(record), title: record.title ?? "Side chat", internal: true },
-        sideAgentId,
-        extractTimestamps(record),
-      ),
-    );
-  }
-
-  async listSideChats(parentAgentId: string) {
-    const registry = this.requireRegistry();
-    const parent = this.agents.get(parentAgentId) ?? (await registry.get(parentAgentId));
-    if (!parent || parent.internal) throw new Error(`Unknown agent '${parentAgentId}'`);
-    const records = await registry.listAll();
-    return records
-      .filter((record) => getSideChatParentId(record) === parentAgentId)
-      .sort(
-        (left, right) =>
-          right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id),
-      )
-      .map((record) => ({
-        sideAgentId: record.id,
-        title: record.title ?? "Side chat",
-        createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-        status: this.agents.get(record.id)?.lifecycle ?? ("closed" as const),
-      }));
-  }
-
-  /**
    * Provider outcome, then the persisted handle, then the retirement. A known failure abandons the
    * rewind; an unknown one leaves it open. An unreported one stays open for the resumed session's
    * history to settle. The provider call is never repeated for one rewind.
@@ -7522,7 +7245,8 @@ export class AgentManager {
         agentId: resolvedAgentId,
         session,
         now,
-        inMemory: isEphemeralAgent({ internal: config.internal, labels: options.labels }),
+        // Nothing about an internal agent is on disk, its history included.
+        inMemory: config.internal === true,
         options,
       });
 
@@ -7851,7 +7575,7 @@ export class AgentManager {
       sessionMetrics: options?.sessionMetrics,
       lastError: options?.lastError,
       attention: resolveInitialAttention(options?.attention),
-      internal: config.internal === true || getSideChatParentId(options) !== null,
+      internal: config.internal ?? false,
       background: params.background,
       ...agentEntityData(options),
     } as ActiveManagedAgent;
@@ -8182,13 +7906,11 @@ export class AgentManager {
     if (!this.registry) {
       return;
     }
-    if (isEphemeralAgent(agent)) {
+    // Don't persist internal agents - they're ephemeral system tasks
+    if (agent.internal) {
       return;
     }
-    await this.registry.applySnapshot(agent, {
-      ...options,
-      ...(getSideChatParentId(agent) ? { internal: true } : {}),
-    });
+    await this.registry.applySnapshot(agent, options);
   }
 
   private requireRegistry(): AgentStorage {
@@ -8985,11 +8707,6 @@ export class AgentManager {
           if (item.type === "user_message") {
             const agent = this.agents.get(agentId);
             if (agent) {
-              if (!agent.lastUserMessageAt && getSideChatParentId(agent)) {
-                this.enqueueBackgroundPersist(agent, {
-                  title: item.text.trim().replace(/\s+/g, " ").slice(0, 120) || "Side chat",
-                });
-              }
               agent.lastUserMessageAt = new Date();
               this.emitState(agent);
             }
@@ -9334,8 +9051,8 @@ export class AgentManager {
     this.broadcastAgentAttention(agent, "error");
   }
 
-  private enqueueBackgroundPersist(agent: ManagedAgent, options?: { title: string }): void {
-    const task = this.persistSnapshot(agent, options).catch((err) => {
+  private enqueueBackgroundPersist(agent: ManagedAgent): void {
+    const task = this.persistSnapshot(agent).catch((err) => {
       this.logger.error({ err, agentId: agent.id }, "Failed to persist agent snapshot");
     });
     this.trackBackgroundTask(task);

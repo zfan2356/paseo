@@ -41,8 +41,6 @@ export function readTabTitle({ serverId, workspaceId, target }: TabTitleInput): 
       return readDraftTitle(serverId, target.draftId);
     case "agent":
       return readAgentTitle(serverId, target.agentId);
-    case "side_chat":
-      return i18n.t("agentPanel.sideChat.title");
     case "provider_subagent":
       return providerSubagentTabLabel(
         useProviderSubagentStore

@@ -426,9 +426,6 @@ function mergeModelAdditions(
 type ForwardedAgentSession = { [K in keyof Required<AgentSession>]: AgentSession[K] };
 
 export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession): AgentSession {
-  const forkForSideChat = inner.forkForSideChat?.bind(inner);
-  const disposeSideChatFork = inner.disposeSideChatFork?.bind(inner);
-
   return {
     provider,
     get id() {
@@ -482,16 +479,6 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     revertConversation: inner.revertConversation?.bind(inner),
     revertFiles: inner.revertFiles?.bind(inner),
     revertBoth: inner.revertBoth?.bind(inner),
-    forkForSideChat: forkForSideChat
-      ? async () => {
-          const handle = await forkForSideChat();
-          return { ...handle, provider };
-        }
-      : undefined,
-    disposeSideChatFork: disposeSideChatFork
-      ? (handle) => disposeSideChatFork({ ...handle, provider: inner.provider })
-      : undefined,
-    askSideQuestion: inner.askSideQuestion?.bind(inner),
     getSubagentDefaults: inner.getSubagentDefaults?.bind(inner),
     tryHandleOutOfBand: inner.tryHandleOutOfBand?.bind(inner),
   } satisfies ForwardedAgentSession;

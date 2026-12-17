@@ -7,8 +7,6 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import type { HeapProfiler } from "node:inspector";
 
 import { createTestLogger } from "../../test-utils/test-logger.js";
-import { SIDE_CHAT_PARENT_LABEL } from "@getpaseo/protocol/agent-labels";
-
 import { AgentStorage } from "./agent-storage.js";
 import { buildConfigOverrides, buildSessionConfig } from "../persistence-hooks.js";
 import type { ManagedAgent } from "./agent-manager.js";
@@ -440,21 +438,6 @@ describe("AgentStorage", () => {
     const rewritten = JSON.parse(await fs.readFile(file, "utf8"));
     expect(rewritten.config).not.toHaveProperty("featureValues");
     expect(rewritten).not.toHaveProperty("features");
-  });
-
-  test("applySnapshot restores internal for a side chat whose flag was dropped", async () => {
-    await storage.applySnapshot(
-      createManagedAgent({
-        id: "leaked-side-chat",
-        internal: false,
-        labels: { [SIDE_CHAT_PARENT_LABEL]: "parent-agent" },
-      }),
-    );
-
-    expect(await storage.get("leaked-side-chat")).toMatchObject({
-      internal: true,
-      labels: { [SIDE_CHAT_PARENT_LABEL]: "parent-agent" },
-    });
   });
 
   test("applySnapshot stores and reloads a whole tool policy", async () => {

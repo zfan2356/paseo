@@ -1,4 +1,3 @@
-import { getSideChatParentIdFromLabels } from "@getpaseo/protocol/agent-labels";
 import { useSessionStore, type Agent, type WorkspaceDescriptor } from "@/stores/session-store";
 import { normalizeWorkspaceOpaqueId } from "@/utils/workspace-identity";
 
@@ -9,7 +8,6 @@ type AgentImpactEntry = Pick<Agent, "id" | "workspaceId" | "status" | "turn" | "
 export interface ArchiveImpactSession {
   workspaces: ReadonlyMap<string, WorkspaceImpactEntry>;
   agents: ReadonlyMap<string, AgentImpactEntry>;
-  agentDetails?: ReadonlyMap<string, AgentImpactEntry & Pick<Agent, "labels">>;
 }
 
 export type ArchiveImpactSessions = Record<string, ArchiveImpactSession | undefined>;
@@ -37,20 +35,6 @@ function isAgentTurnActive(agent: Pick<AgentImpactEntry, "status" | "turn">): bo
   return agent.status === "running";
 }
 
-function* agentsAffectedByArchive(session: ArchiveImpactSession): Iterable<AgentImpactEntry> {
-  yield* session.agents.values();
-  // A parent's archive also stops its Side Chats, which live only in the detail cache.
-  if (!session.agentDetails) return;
-  for (const detail of session.agentDetails.values()) {
-    if (session.agents.has(detail.id)) continue;
-    const parentId = getSideChatParentIdFromLabels(detail.labels);
-    if (!parentId) continue;
-    const parent = session.agents.get(parentId);
-    if (!parent || parent.archivedAt != null || parent.workspaceId !== detail.workspaceId) continue;
-    yield detail;
-  }
-}
-
 /**
  * Counts all live non-archived agents and mid-turn running agents in a single workspace from
  * client-synced session state.
@@ -68,7 +52,7 @@ export function summarizeWorkspaceArchiveImpact(
   let activeAgentCount = 0;
   let runningAgentCount = 0;
 
-  for (const agent of agentsAffectedByArchive(session)) {
+  for (const agent of session.agents.values()) {
     if (agent.archivedAt != null) continue;
     if (normalizeWorkspaceOpaqueId(agent.workspaceId) !== targetWorkspaceId) continue;
     activeAgentCount += 1;
@@ -125,7 +109,7 @@ export function summarizeProjectRemoveImpact(
     if (matchedWorkspaceIds.size === 0) continue;
     workspaceCount += matchedWorkspaceIds.size;
 
-    for (const agent of agentsAffectedByArchive(session)) {
+    for (const agent of session.agents.values()) {
       if (agent.archivedAt != null) continue;
       const workspaceId = normalizeWorkspaceOpaqueId(agent.workspaceId);
       if (!workspaceId || !matchedWorkspaceIds.has(workspaceId)) continue;

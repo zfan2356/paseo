@@ -1,6 +1,5 @@
 import equal from "fast-deep-equal";
 import type { FetchAgentsEntry } from "@getpaseo/client/internal/daemon-client";
-import { SIDE_CHAT_PARENT_LABEL } from "@getpaseo/protocol/agent-labels";
 import { useSessionStore, type Agent } from "@/stores/session-store";
 import type { PendingPermission } from "@/types/shared";
 import { acceptAgentDirectoryUpdate } from "@/utils/agent-directory-update-policy";
@@ -193,11 +192,11 @@ export class AgentStoreProjection {
     clearArchiveAgentPending({ queryClient, serverId: this.serverId, agentId });
     store.clearAgentLastActivity(agentId);
     store.setAgents(this.serverId, removeKey);
-    // Archived agents and private Side Chats can still be open outside the active directory.
+    // Leaving the active directory (for example an archived agent loaded for history) must not
+    // wipe an archived detail snapshot that an open pane is currently displaying.
     store.setAgentDetails(this.serverId, (current) => {
       const existing = current.get(agentId);
-      if (!existing || existing.archivedAt != null || existing.labels[SIDE_CHAT_PARENT_LABEL])
-        return current;
+      if (!existing || existing.archivedAt != null) return current;
       const next = new Map(current);
       next.delete(agentId);
       return next;

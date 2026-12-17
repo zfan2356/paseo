@@ -387,19 +387,6 @@ export const ja: TranslationResources = {
     },
   },
   agentPanel: {
-    sideChat: {
-      history: "会話履歴",
-      newConversation: "新しい会話",
-      emptyHistory: "サイドチャットはまだありません。新しい会話を作成してください。",
-      backToHistory: "履歴に戻る",
-      upgradeRequired: "サイドチャット履歴を使うにはデーモンを更新してください。",
-      title: "サイドチャット",
-      inputPlaceholder: "気軽に質問…",
-      send: "送信",
-      empty: "エージェントの作業を中断せずに、ちょっとした質問ができます。",
-      noResponse: "応答がありませんでした",
-      fallbackNotice: "フォールバックモデルによる回答",
-    },
     states: {
       notFound: "エージェントが見つかりません",
       failedToLoad: "エージェントの読み込みに失敗しました",
@@ -989,8 +976,6 @@ export const ja: TranslationResources = {
         forkToCodexTerminal: "会話を Codex ターミナルにフォーク",
         switchToTuiView: "TUIビューに切り替え",
         switchToAgentView: "Agent ビューに切り替え",
-        openSideChat: "サイドチャットを開く",
-        closeSideChat: "サイドチャットを閉じる",
         newBrowser: "新しいブラウザタブ",
         importSession: "セッションをインポート",
         copyPath: "ワークスペースパスをコピー",

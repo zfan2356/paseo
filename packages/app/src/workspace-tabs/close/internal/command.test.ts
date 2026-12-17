@@ -5,8 +5,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setPanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import { buildTerminalsQueryKey } from "@/screens/workspace/terminals/state";
-import { sideChatKey } from "@/side-chat/model";
-import { useSideChatStore } from "@/side-chat/store";
 import { useSessionStore, type Agent } from "@/stores/session-store";
 import {
   collectAllPanes,
@@ -43,10 +41,6 @@ function createFakeDaemon() {
     async closeItems(items: { agentIds?: string[]; terminalIds?: string[] }) {
       requests.push(["closeItems", items]);
       return { agents: [], terminals: [], requestId: "close-items" };
-    },
-    async closeAgentSideChat(parentAgentId: string, sideAgentId: string) {
-      requests.push(["closeAgentSideChat", parentAgentId, sideAgentId]);
-      return { error: null };
     },
   };
   return daemon;
@@ -175,7 +169,6 @@ afterEach(() => {
   }
   seedSessionHosts([]);
   useDraftStore.setState({ drafts: {} });
-  useSideChatStore.setState({ panels: {} });
 });
 
 describe("closing a tab with no guard", () => {
@@ -198,31 +191,6 @@ describe("closing a tab with no guard", () => {
 
     expect(openTabIds()).toContain(tabId);
     expect(dialog.prompts).toEqual([]);
-  });
-});
-
-describe("closing a Side Chat tab", () => {
-  it.each(["single", "bulk"] as const)("detaches the Side Chat on %s close", async (mode) => {
-    const { closeTab, closeTabs, daemon, dialog } = setup();
-    open({ kind: "file", path: "src/stays.ts" });
-    const tabId = open({ kind: "side_chat", parentAgentId: "parent" });
-    const key = sideChatKey(SERVER_ID, "parent");
-    useSideChatStore.getState().setPanel(key, {
-      status: "ready",
-      generation: 1,
-      sideAgentId: "side",
-    });
-
-    if (mode === "bulk") {
-      dialog.answer(true);
-      await expect(closeTabs(WORKSPACE_KEY, [tabId], "others")).resolves.toBe(true);
-    } else {
-      await expect(closeTab(WORKSPACE_KEY, tabId)).resolves.toBe(true);
-    }
-
-    expect(daemon.requests).toEqual([["closeAgentSideChat", "parent", "side"]]);
-    expect(openTabIds()).not.toContain(tabId);
-    expect(useSideChatStore.getState().panels[key]).toBeUndefined();
   });
 });
 

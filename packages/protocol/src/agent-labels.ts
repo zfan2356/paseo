@@ -1,7 +1,6 @@
 import type { AgentAddress } from "./addresses.js";
 export const PARENT_SERVER_ID_LABEL = "paseo.parent-server-id";
 export const PARENT_AGENT_ID_LABEL = "paseo.parent-agent-id";
-export const SIDE_CHAT_PARENT_LABEL = "paseo.sideChat.parentAgentId";
 // Keep the legacy key so active Codex terminal leases survive fork upgrades.
 export const AGENT_TERMINAL_OWNER_LABEL = "paseo.codex-terminal-owner";
 export const CODEX_TERMINAL_OWNER_LABEL = AGENT_TERMINAL_OWNER_LABEL;
@@ -26,12 +25,6 @@ function readLabel(labels: Record<string, unknown> | null | undefined, key: stri
 
 export function getParentAgentIdFromLabels(labels: Record<string, unknown> | null | undefined) {
   return readLabel(labels, PARENT_AGENT_ID_LABEL);
-}
-
-export function getSideChatParentIdFromLabels(
-  labels: Record<string, unknown> | null | undefined,
-): string | null {
-  return readLabel(labels, SIDE_CHAT_PARENT_LABEL);
 }
 
 export function getAgentTerminalOwnerId(

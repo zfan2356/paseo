@@ -21,7 +21,6 @@ import type {
 } from "./agent-sdk-types.js";
 import type { ProviderOptions } from "@getpaseo/protocol/agent-types";
 import type { ManagedAgent } from "./agent-manager.js";
-import { getSideChatParentId } from "./side-chat-history.js";
 import { featuresFromControls } from "@getpaseo/protocol/option-controls";
 import type { JsonValue } from "../json-utils.js";
 import {
@@ -164,7 +163,7 @@ export function toAgentPayload(
     updatedAt: agent.updatedAt.toISOString(),
     lastUserMessageAt: agent.lastUserMessageAt ? agent.lastUserMessageAt.toISOString() : null,
     ...projectAgentStatusAndTurn(agent),
-    capabilities: projectCapabilities(agent),
+    capabilities: cloneCapabilities(agent.capabilities),
     currentModeId: agent.currentModeId,
     availableModes: cloneAvailableModes(agent.availableModes),
     // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01.
@@ -556,13 +555,8 @@ function projectPersistenceHandleForWire(
   return projected;
 }
 
-function projectCapabilities(agent: ManagedAgent): AgentCapabilityFlags {
-  // Side chat needs a provider-native fork, which is per-session, not per-provider.
-  return {
-    ...agent.capabilities,
-    sideChatFork: agent.session?.forkForSideChat != null,
-    ...(agent.internal && getSideChatParentId(agent) ? { sideChatQueue: true } : {}),
-  };
+function cloneCapabilities(capabilities: AgentCapabilityFlags): AgentCapabilityFlags {
+  return { ...capabilities };
 }
 
 function cloneAvailableModes(modes: AgentMode[]): AgentMode[] {

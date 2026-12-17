@@ -109,7 +109,7 @@ function getFallbackTabOptionDescription(
   if (tab.target.kind === "browser") {
     return labels.browser;
   }
-  if (tab.target.kind === "provider_subagent" || tab.target.kind === "side_chat") {
+  if (tab.target.kind === "provider_subagent") {
     return labels.agent;
   }
   if (tab.target.kind === "commit_diff") {

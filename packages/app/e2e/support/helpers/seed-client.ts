@@ -31,7 +31,6 @@ interface SeedProjectDescriptor {
  * prefer those wrappers over reaching for this client directly.
  */
 export interface SeedDaemonClient {
-  listAgentSideChats: import("@getpaseo/client/internal/daemon-client").DaemonClient["listAgentSideChats"];
   getSessionContext(
     agentId: string,
   ): Promise<{ context: import("@getpaseo/protocol/session-context").SessionContext }>;

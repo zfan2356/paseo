@@ -1,6 +1,6 @@
 # Agent side chat
 
-- Status: active
+- Status: removed (2026-12-17; replaced by the `moyf/sidechat` Paseo plugin)
 - Original commit: `85ccc4615` (one-shot Claude side questions)
 - Full-conversation fork: 2026-08-24
 - Durable history: 2026-09-10

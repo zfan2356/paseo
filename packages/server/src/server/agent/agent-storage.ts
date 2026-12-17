@@ -12,7 +12,6 @@ import {
   AgentStatusSchema,
 } from "../messages.js";
 import { toStoredAgentRecord } from "./agent-projections.js";
-import { getSideChatParentId } from "./side-chat-history.js";
 import type { ManagedAgent } from "./agent-manager.js";
 import type { AgentSessionConfig } from "./agent-sdk-types.js";
 import { AgentOwnerSchema, daemonExecutionKey, type DaemonAgentOwner } from "./agent-owner.js";
@@ -182,11 +181,7 @@ function resolveSnapshotFields(
   const internal = overrides.hasInternalOverride
     ? overrides.options?.internal
     : (agent.internal ?? existing?.internal);
-  return {
-    title,
-    createdAt: existing?.createdAt,
-    internal: Boolean(getSideChatParentId(agent)) || internal,
-  };
+  return { title, createdAt: existing?.createdAt, internal };
 }
 
 function mergeStoredAgentSnapshot(

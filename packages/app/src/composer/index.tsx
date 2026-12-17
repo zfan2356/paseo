@@ -1,6 +1,4 @@
 import { ExecutionDirectory } from "./execution-directory";
-import { getSideChatParentIdFromLabels } from "@getpaseo/protocol/agent-labels";
-import { useConversationAttached } from "@/side-chat/store";
 import { ComposerControlLayoutProvider } from "./agent-controls/layout-context";
 import { resolveComposerControlPresentation } from "./agent-controls/layout";
 import {
@@ -326,8 +324,6 @@ function buildRealtimeVoiceButtonStyle(pressed: boolean, voiceButtonDisabled: bo
 const EMPTY_METRICS: AgentMetric[] = [];
 
 const EMPTY_AGENT_STATE = {
-  sideChatParentId: null,
-  sideChatQueue: false,
   provider: null,
   status: null,
   contextWindowMaxTokens: null,
@@ -339,13 +335,10 @@ const EMPTY_AGENT_STATE = {
 
 function buildAgentStateSelector(serverId: string, agentId: string) {
   return (state: ReturnType<typeof useSessionStore.getState>) => {
-    const session = state.sessions[serverId];
-    const agent = session?.agents.get(agentId) ?? session?.agentDetails.get(agentId);
+    const agent = state.sessions[serverId]?.agents?.get(agentId) ?? null;
     if (!agent) return EMPTY_AGENT_STATE;
     const usage = agent.lastUsage;
     return {
-      sideChatParentId: getSideChatParentIdFromLabels(agent.labels),
-      sideChatQueue: agent.capabilities?.sideChatQueue === true,
       provider: agent.provider ?? null,
       status: agent.status ?? null,
       contextWindowMaxTokens: usage?.contextWindowMaxTokens ?? null,
@@ -1234,9 +1227,7 @@ function ComposerContentImpl({
   const mode = resolveComposerInputMode(inputMode);
   const { t } = useTranslation();
   const client = useHostRuntimeClient(serverId);
-  const agentState = useSessionStore(useShallow(buildAgentStateSelector(serverId, agentId)));
-  const attached = useConversationAttached(serverId, agentId, agentState.sideChatParentId);
-  const isConnected = useHostRuntimeIsConnected(serverId) && attached;
+  const isConnected = useHostRuntimeIsConnected(serverId);
   const agentDirectoryStatus = useHostRuntimeAgentDirectoryStatus(serverId);
   const toast = useToast();
   const toastErrorRef = useRef(toast.error);
@@ -1253,6 +1244,7 @@ function ComposerContentImpl({
 
   const { settings: appSettings } = useAppSettings();
 
+  const agentState = useSessionStore(useShallow(buildAgentStateSelector(serverId, agentId)));
   const supportsProviderSwitching = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.providerSwitching === true,
   );
@@ -1793,9 +1785,7 @@ function ComposerContentImpl({
     return false;
   });
   // COMPAT(agentMessageQueue): added in v0.18.2, remove gate after 2027-06-01.
-  const supportsQueue =
-    useHostFeature(serverId, "agentMessageQueue") &&
-    (!agentState.sideChatParentId || (agentState.sideChatQueue && isConnected));
+  const supportsQueue = useHostFeature(serverId, "agentMessageQueue");
   const activeSendBehavior = resolveActiveSendBehavior(
     appSettings.sendBehavior,
     hasPendingPermission,
@@ -1843,7 +1833,7 @@ function ComposerContentImpl({
         isAgentRunning: isAgentRunning && supportsQueue,
         // Parent-managed submits are still valid submit paths even when the
         // transport is disconnected, because the parent decides the failure mode.
-        canSubmit: attached && Boolean(sendAgentMessageRef.current || onSubmitMessageRef.current),
+        canSubmit: Boolean(sendAgentMessageRef.current || onSubmitMessageRef.current),
         queueMessage: async ({ message: queuedText, attachments: queuedAttachments }) => {
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(queuedAttachments);
@@ -1876,7 +1866,6 @@ function ComposerContentImpl({
     },
     [
       allowEmptySubmit,
-      attached,
       beginSubmit,
       clearDraft,
       completeSubmit,

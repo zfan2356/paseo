@@ -386,19 +386,6 @@ export const ru: TranslationResources = {
     },
   },
   agentPanel: {
-    sideChat: {
-      history: "История разговоров",
-      newConversation: "Новый разговор",
-      emptyHistory: "Боковых разговоров пока нет. Создайте новый.",
-      backToHistory: "Назад к истории",
-      upgradeRequired: "Обновите демон для использования истории боковых разговоров.",
-      title: "Боковой чат",
-      inputPlaceholder: "Задайте быстрый вопрос…",
-      send: "Отправить",
-      empty: "Задайте быстрый вопрос, не прерывая работу агента.",
-      noResponse: "Ответ не получен",
-      fallbackNotice: "Ответ дан резервной моделью",
-    },
     states: {
       notFound: "Агент не найден",
       failedToLoad: "Не удалось загрузить агента",
@@ -991,8 +978,6 @@ export const ru: TranslationResources = {
         forkToCodexTerminal: "Ответвить разговор в терминал Codex",
         switchToTuiView: "Переключиться в режим TUI",
         switchToAgentView: "Переключиться в режим Agent",
-        openSideChat: "Открыть боковой чат",
-        closeSideChat: "Закрыть боковой чат",
         newBrowser: "Новая вкладка браузера",
         importSession: "Импортировать сессию",
         copyPath: "Скопировать путь к рабочему пространству",

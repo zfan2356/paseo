@@ -6,9 +6,7 @@ import { expectTerminalSurfaceVisible } from "../support/helpers/terminal-perf";
 
 test.use({ e2eForkProviders: ["antigravity"] });
 
-test("Antigravity preserves side history and the same conversation across its real TUI", async ({
-  page,
-}) => {
+test("Antigravity preserves the same conversation across its real TUI", async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const workspace = await seedWorkspace({ repoPrefix: "antigravity-conversation-" });
@@ -25,36 +23,6 @@ test("Antigravity preserves side history and the same conversation across its re
     expect((await workspace.client.waitForFinish(agent.id, 90_000)).status).toBe("idle");
     await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: agent.id });
     await expectComposerVisible(page, { timeout: 30_000 });
-
-    const sideToggle = page.getByTestId("workspace-toggle-side-chat");
-    await expect(sideToggle).toBeVisible({ timeout: 30_000 });
-    await sideToggle.click();
-    await page.getByTestId("side-chat-new").click();
-    const panel = page.getByTestId("side-chat-panel");
-    const composer = panel.getByRole("textbox", { name: "Message agent..." });
-    await expect(composer).toBeEditable({ timeout: 30_000 });
-    await expect(panel.getByText("AGY_MAIN_CONTEXT", { exact: true })).toHaveCount(0);
-    await composer.fill(
-      "What exact code did I ask you to remember? Reply with that code only. Do not use tools.",
-    );
-    await composer.press("Enter");
-    await expect(panel.getByText("AGY_MAIN_CONTEXT", { exact: true })).toBeVisible({
-      timeout: 90_000,
-    });
-    await page.getByTestId("side-chat-back").click();
-    const history = page.getByTestId("side-chat-history");
-    const rows = history.locator('[data-testid^="side-chat-history-"]');
-    await expect(rows).toHaveCount(1);
-    const rowId = await rows.first().getAttribute("data-testid");
-    if (!rowId) throw new Error("Side conversation has no stable history identity");
-    await page.reload();
-    await expect(history).toBeVisible({ timeout: 30_000 });
-    await expect(rows).toHaveCount(1);
-    await page.getByTestId(rowId).click();
-    await expect(panel.getByText("AGY_MAIN_CONTEXT", { exact: true })).toBeVisible();
-    await page.getByTestId(`workspace-tab-side_chat_${agent.id}`).hover();
-    await page.getByTestId(`workspace-side-chat-close-${agent.id}`).click();
-    await page.getByTestId(`workspace-tab-agent_${agent.id}`).click();
 
     const toggle = page.getByTestId("workspace-toggle-agent-conversation-view");
     await expect(toggle).toBeVisible();

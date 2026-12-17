@@ -108,16 +108,6 @@ test("Magpie pills use plugin RPC and remain available after reload on compact l
     await client.setAgentModel(agent.id, "gpt-6.1-sol");
     await expect(sourcePill).toContainText("个人账号");
     await expect(speedPill).toContainText("Ultra fast");
-    await page.getByTestId("workspace-toggle-side-chat").click();
-    await page.getByTestId("side-chat-new").click();
-    await expect(
-      page.getByTestId("side-chat-panel").getByRole("button", {
-        name: "Magpie 账号来源",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page.getByTestId(`workspace-tab-side_chat_${agent.id}`).hover();
-    await page.getByTestId(`workspace-side-chat-close-${agent.id}`).click();
     await page.reload();
     await expect(speedPill).toContainText("Ultra fast");
     await page.setViewportSize({ width: 390, height: 844 });

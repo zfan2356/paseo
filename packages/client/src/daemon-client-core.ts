@@ -148,7 +148,6 @@ import type {
   AgentRewindResponseMessage,
   AgentProviderSwitchRequest,
   AgentProviderSwitchResponseMessage,
-  AgentSideQuestionAskResponseMessage,
   ListTerminalsResponse,
   CreateTerminalResponse,
   SubscribeTerminalResponse,
@@ -621,11 +620,6 @@ export type DaemonEvent =
       seq?: number;
       epoch?: string;
     }
-  | {
-      type: "agent.side_chat.agent_state";
-      parentAgentId: string;
-      agent: AgentSnapshotPayload;
-    }
   | { type: "status"; payload: { status: string } & Record<string, unknown> }
   | { type: "agent_deleted"; agentId: string }
   | {
@@ -1020,7 +1014,6 @@ type SubscribeTerminalPayload = SubscribeTerminalResponse["payload"];
 type CloseItemsPayload = CloseItemsResponse["payload"];
 type KillTerminalPayload = KillTerminalResponse["payload"];
 type SwitchAgentTerminalToAgentPayload = SwitchAgentTerminalToAgentResponse["payload"];
-type AgentSideQuestionAskPayload = AgentSideQuestionAskResponseMessage["payload"];
 type SwitchCodexTerminalToAgentPayload = SwitchCodexTerminalToAgentResponse["payload"];
 type CaptureTerminalPayload = CaptureTerminalResponse["payload"];
 type ScheduleCreatePayload = Extract<
@@ -1507,8 +1500,6 @@ const DEFAULT_SESSION_RPC_TIMEOUT_MS = 60_000;
 const SEND_AGENT_MESSAGE_TIMEOUT_MS = 150_000;
 // The daemon allows 90s per provider; retain its result through the delivery margin.
 const RECENT_PROVIDER_SESSIONS_TIMEOUT_MS = 100_000;
-/** Side questions run a full model turn (with API retries) on the daemon. */
-const SIDE_QUESTION_TIMEOUT_MS = 180_000;
 const PUSH_TOKEN_REVOCATION_TIMEOUT_MS = 2_000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const DEFAULT_LIVENESS_TIMEOUT_MS = 5000;
@@ -8527,95 +8518,6 @@ export class DaemonClientCore {
     });
   }
 
-  /**
-   * Ask a quick side question grounded in the agent's live conversation
-   * context. The daemon answers without interrupting the agent's current
-   * work; nothing is written to the agent timeline.
-   */
-  async askAgentSideQuestion(
-    agentId: string,
-    question: string,
-    requestId?: string,
-  ): Promise<AgentSideQuestionAskPayload> {
-    const resolvedRequestId = this.createRequestId(requestId);
-    const message = this.codec.parseInbound({
-      type: "agent.side_question.ask.request",
-      agentId,
-      question,
-      requestId: resolvedRequestId,
-    });
-    return this.sendCorrelatedRequest({
-      requestId: resolvedRequestId,
-      message,
-      responseType: "agent.side_question.ask.response",
-      timeout: SIDE_QUESTION_TIMEOUT_MS,
-      options: { skipQueue: true },
-    });
-  }
-
-  async openAgentSideChat(
-    agentId: string,
-    requestId?: string,
-    options?: { sideAgentId?: string },
-  ): Promise<AgentSideQuestionAskPayload> {
-    const resolvedRequestId = this.createRequestId(requestId);
-    const message = this.codec.parseInbound({
-      type: "agent.side_question.ask.request",
-      operation: "open",
-      agentId,
-      sideAgentId: options?.sideAgentId,
-      question: "",
-      requestId: resolvedRequestId,
-    });
-    return this.sendCorrelatedRequest({
-      requestId: resolvedRequestId,
-      message,
-      responseType: "agent.side_question.ask.response",
-      timeout: SIDE_QUESTION_TIMEOUT_MS,
-      options: { skipQueue: true },
-    });
-  }
-
-  async listAgentSideChats(agentId: string): Promise<AgentSideQuestionAskPayload> {
-    const requestId = this.createRequestId();
-    return this.sendCorrelatedRequest({
-      requestId,
-      message: this.codec.parseInbound({
-        type: "agent.side_question.ask.request",
-        operation: "list",
-        agentId,
-        question: "",
-        requestId,
-      }),
-      responseType: "agent.side_question.ask.response",
-      timeout: SIDE_QUESTION_TIMEOUT_MS,
-      options: { skipQueue: true },
-    });
-  }
-
-  async closeAgentSideChat(
-    agentId: string,
-    sideAgentId: string,
-    requestId?: string,
-  ): Promise<AgentSideQuestionAskPayload> {
-    const resolvedRequestId = this.createRequestId(requestId);
-    const message = this.codec.parseInbound({
-      type: "agent.side_question.ask.request",
-      operation: "close",
-      agentId,
-      sideAgentId,
-      question: "",
-      requestId: resolvedRequestId,
-    });
-    return this.sendCorrelatedRequest({
-      requestId: resolvedRequestId,
-      message,
-      responseType: "agent.side_question.ask.response",
-      timeout: SIDE_QUESTION_TIMEOUT_MS,
-      options: { skipQueue: true },
-    });
-  }
-
   async closeItems(
     input: { agentIds?: string[]; terminalIds?: string[] },
     requestId?: string,
@@ -9653,12 +9555,6 @@ export class DaemonClientCore {
           timestamp: msg.payload.timestamp,
           ...(typeof msg.payload.seq === "number" ? { seq: msg.payload.seq } : {}),
           ...(typeof msg.payload.epoch === "string" ? { epoch: msg.payload.epoch } : {}),
-        };
-      case "agent.side_chat.agent_state":
-        return {
-          type: "agent.side_chat.agent_state",
-          parentAgentId: msg.payload.parentAgentId,
-          agent: msg.payload.agent,
         };
       case "status":
         return { type: "status", payload: msg.payload };

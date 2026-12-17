@@ -2646,46 +2646,6 @@ export const AgentRewindResponseMessageSchema = z.object({
   }),
 });
 
-export const AgentSideQuestionAskRequestMessageSchema = z.object({
-  type: z.literal("agent.side_question.ask.request"),
-  agentId: z.string(),
-  operation: z.enum(["open", "ask", "close", "list"]).optional(),
-  sideAgentId: z.string().optional(),
-  question: z.string(),
-  requestId: z.string(),
-});
-
-export const AgentSideQuestionAskResponseMessageSchema = z.object({
-  type: z.literal("agent.side_question.ask.response"),
-  payload: z.object({
-    requestId: z.string(),
-    agentId: z.string(),
-    sideAgentId: z.string().optional(),
-    sideChats: z
-      .array(
-        z.object({
-          sideAgentId: z.string(),
-          title: z.string(),
-          createdAt: z.string(),
-          updatedAt: z.string(),
-          status: AgentStatusSchema,
-        }),
-      )
-      .optional(),
-    response: z.string().nullable(),
-    synthetic: z.boolean().optional(),
-    error: z.string().nullable(),
-  }),
-});
-
-export const AgentSideChatAgentStateMessageSchema = z.object({
-  type: z.literal("agent.side_chat.agent_state"),
-  payload: z.object({
-    parentAgentId: z.string(),
-    agent: AgentSnapshotPayloadSchema,
-  }),
-});
-
 export const AgentProviderSwitchRequestSchema = z.object({
   type: z.literal("agent.provider.switch.request"),
   requestId: z.string(),
@@ -4206,7 +4166,6 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentConfigApplyRequestMessageSchema,
   AgentDetachRequestMessageSchema,
   AgentRewindRequestMessageSchema,
-  AgentSideQuestionAskRequestMessageSchema,
   AgentPermissionResponseMessageSchema,
   DiffSubscribeRequestSchema,
   DiffUnsubscribeRequestSchema,
@@ -4701,11 +4660,6 @@ export const ServerInfoStatusPayloadSchema = z
         agentConversationViewSwitch: z.boolean().optional(),
         // COMPAT(codexTerminalImagePaste): added in the custom fork on 2026-08-13.
         codexTerminalImagePaste: z.boolean().optional(),
-        // COMPAT(agentSideQuestion): added in the custom fork on 2026-08-21.
-        agentSideQuestion: z.boolean().optional(),
-        // COMPAT(agentSideChatFork): added in the custom fork on 2026-08-23.
-        agentSideChatFork: z.boolean().optional(),
-        agentSideChatHistory: z.boolean().optional(),
         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
         providerSubagents: z.boolean().optional(),
         // COMPAT(agentBackgroundWork): added after v0.11.0-beta.5, remove gate after 2027-04-06.
@@ -8871,8 +8825,6 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentConfigApplyResponseMessageSchema,
   AgentDetachResponseMessageSchema,
   AgentRewindResponseMessageSchema,
-  AgentSideQuestionAskResponseMessageSchema,
-  AgentSideChatAgentStateMessageSchema,
   UpdateAgentResponseMessageSchema,
   ProjectRenameResponseSchema,
   ProjectIconSetResponseSchema,
@@ -9104,13 +9056,6 @@ export type SetAgentFeatureResponseMessage = z.infer<typeof SetAgentFeatureRespo
 export type AgentConfigApplyResponseMessage = z.infer<typeof AgentConfigApplyResponseMessageSchema>;
 export type AgentDetachResponseMessage = z.infer<typeof AgentDetachResponseMessageSchema>;
 export type AgentRewindResponseMessage = z.infer<typeof AgentRewindResponseMessageSchema>;
-export type AgentSideQuestionAskRequestMessage = z.infer<
-  typeof AgentSideQuestionAskRequestMessageSchema
->;
-export type AgentSideQuestionAskResponseMessage = z.infer<
-  typeof AgentSideQuestionAskResponseMessageSchema
->;
-export type AgentSideChatAgentStateMessage = z.infer<typeof AgentSideChatAgentStateMessageSchema>;
 export type UpdateAgentResponseMessage = z.infer<typeof UpdateAgentResponseMessageSchema>;
 export type ProjectRenameResponse = z.infer<typeof ProjectRenameResponseSchema>;
 export type ProjectIconSetResponse = z.infer<typeof ProjectIconSetResponseSchema>;
