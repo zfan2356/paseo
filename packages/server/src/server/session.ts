@@ -12174,7 +12174,7 @@ export class Session {
 
   private emitForSource(msg: SessionOutboundMessage, source?: object): void {
     if (source && this.onMessageToSource) {
-      msg = this.messageForClient(this.delivery.authorizeReply(msg, source), source);
+      msg = this.delivery.authorizeReply(this.messageForClient(msg, source), source);
       this.onMessageToSource(source, msg);
       return;
     }

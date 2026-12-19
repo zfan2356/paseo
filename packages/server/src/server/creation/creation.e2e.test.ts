@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { BUILTIN_PROVIDER_IDS } from "@getpaseo/protocol/provider-manifest";
+import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 import { WebSocket } from "ws";
 import { SessionInboundMessageSchema, WSOutboundMessageSchema } from "@getpaseo/protocol/messages";
 import { randomUUID } from "node:crypto";
@@ -533,8 +534,11 @@ test("creation progresses before agent readiness and continues after the disconn
   }
 }, 60000);
 
-async function connectCreationPeer(port: number) {
-  const timeout = 30_000;
+async function connectCreationPeer(
+  port: number,
+  options: { capabilities?: Record<string, boolean>; appVersion?: string; timeout?: number } = {},
+) {
+  const timeout = options.timeout ?? 30_000;
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const frames: SessionOutboundMessage[] = [];
   socket.on("message", (data) => {
@@ -551,7 +555,8 @@ async function connectCreationPeer(port: number) {
       clientType: "browser",
       clientId: randomUUID(),
       protocolVersion: 1,
-      appVersion: "0.8.0",
+      appVersion: options.appVersion ?? "0.8.0",
+      ...(options.capabilities ? { capabilities: options.capabilities } : {}),
     }),
   );
   await expect
@@ -1332,5 +1337,63 @@ test("a keyed creation without a prompt that a shutdown interrupts after the age
     await second?.close();
     await first.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+}, 60000);
+
+test("owned-subscription clients without externalBackgroundWork receive creation replies", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "creation-cap-compat-"));
+  const daemon = await createCreationDaemon();
+  const peer = await connectCreationPeer(daemon.port, {
+    appVersion: "0.21.6",
+    timeout: 5_000,
+    capabilities: { [CLIENT_CAPS.ownedSubscriptions]: true },
+  });
+  try {
+    const workspaceIdempotencyKey = "modern-no-external-bg-workspace";
+    const workspaceReply = await peer.request({
+      type: "workspace.create.request",
+      requestId: "ws-create-modern",
+      idempotencyKey: workspaceIdempotencyKey,
+      source: { kind: "directory", path: directory },
+      subscribe: true,
+    });
+    expect(workspaceReply.type).toBe("workspace.create.response");
+    if (workspaceReply.type !== "workspace.create.response")
+      throw new Error("Expected workspace.create.response");
+    expect(workspaceReply.payload.error).toBeNull();
+    expect(workspaceReply.payload.workspace?.id).toBeTruthy();
+
+    const subscriptionReply = await peer.request({
+      type: "creation.subscribe.request",
+      requestId: "creation-sub-modern",
+      kind: "workspace",
+      idempotencyKey: workspaceIdempotencyKey,
+      subscribe: false,
+    });
+    expect(subscriptionReply.type).toBe("creation.subscribe.response");
+    if (subscriptionReply.type !== "creation.subscribe.response")
+      throw new Error("Expected creation.subscribe.response");
+    expect(subscriptionReply.payload.error).toBeNull();
+    expect(subscriptionReply.payload.snapshot?.workspaceId).toBe(
+      workspaceReply.payload.workspace?.id,
+    );
+
+    const agentReply = await peer.request({
+      type: "agent.create.request",
+      requestId: "agent-create-modern",
+      idempotencyKey: "modern-no-external-bg-agent",
+      workspaceId: workspaceReply.payload.workspace!.id,
+      config: { provider: "codex", cwd: directory },
+      subscribe: true,
+    });
+    expect(agentReply.type).toBe("agent.create.response");
+    if (agentReply.type !== "agent.create.response")
+      throw new Error("Expected agent.create.response");
+    expect(agentReply.payload.error).toBeNull();
+    expect(agentReply.payload.agent?.id).toBeTruthy();
+  } finally {
+    peer.close();
+    await daemon.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 }, 60000);
