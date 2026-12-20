@@ -15,8 +15,29 @@ import type { ProviderSnapshotManager } from "./provider-snapshot-manager.js";
 import { PaseoToolInputError } from "./tools/types.js";
 
 const RESERVED_AGENT_LABEL_PREFIX = "paseo.";
+export const MAX_SUBAGENT_SPAWN_DEPTH = 2;
+export const MAX_ACTIVE_TREE_SUBAGENTS = 16;
 
 type AgentCallerLineage = "self" | "descendant" | "unrelated";
+
+interface SpawnGateState {
+  inFlightByRoot: Map<string, number>;
+  admissionTailByRoot: Map<string, Promise<void>>;
+}
+
+const spawnGateByManager = new WeakMap<object, SpawnGateState>();
+
+function getSpawnGateState(agentManager: object): SpawnGateState {
+  let state = spawnGateByManager.get(agentManager);
+  if (!state) {
+    state = {
+      inFlightByRoot: new Map(),
+      admissionTailByRoot: new Map(),
+    };
+    spawnGateByManager.set(agentManager, state);
+  }
+  return state;
+}
 
 interface AgentRecordSummary {
   provider: AgentProvider;
@@ -42,8 +63,8 @@ export interface SelfModeChange {
 export interface CreateAgentCallerPolicyInput {
   callerAgentId?: string;
   serverId?: string;
-  agentManager: Pick<AgentManager, "getAgent" | "effectiveOptionsFor">;
-  agentStorage: Pick<AgentStorage, "get">;
+  agentManager: Pick<AgentManager, "getAgent" | "listAgents" | "effectiveOptionsFor">;
+  agentStorage: Pick<AgentStorage, "get" | "listActive">;
   providerSnapshotManager: Pick<ProviderSnapshotManager, "classifyMode">;
 }
 
@@ -66,6 +87,12 @@ export interface AgentCallerPolicy {
    * than its current mode. Changes to other agents pass through.
    */
   assertSelfWithinCeiling(change: SelfModeChange): Promise<void>;
+
+  /**
+   * Enforces nesting-depth and active-tree fan-out limits around a caller-initiated `create_agent`
+   * call to prevent recursive subagent fork bombs.
+   */
+  withSubagentSpawnPermit<T>(run: () => Promise<T>): Promise<T>;
 }
 
 function isReservedAgentLabel(label: string): boolean {
@@ -136,6 +163,9 @@ const OWNER_POLICY: AgentCallerPolicy = {
   },
   async assertDescendant() {},
   async assertSelfWithinCeiling() {},
+  withSubagentSpawnPermit(run) {
+    return run();
+  },
 };
 
 export function createAgentCallerPolicy(input: CreateAgentCallerPolicyInput): AgentCallerPolicy {
@@ -263,5 +293,147 @@ export function createAgentCallerPolicy(input: CreateAgentCallerPolicyInput): Ag
     }
   }
 
-  return { assertMutableLabels, isDescendant, assertDescendant, assertSelfWithinCeiling };
+  async function resolveCallerTreeRoot(): Promise<AgentAddress> {
+    const visited = new Set<string>([`${callerAddress.serverId}:${callerAddress.agentId}`]);
+    let current = callerAddress;
+    let depth = 0;
+    while (current.serverId === localServerId) {
+      const labels = (await lookupLocalAgent(current.agentId))?.labels;
+      if (!labels) break;
+      const parent = getParentAddressFromLabels(labels, current.serverId);
+      if (!parent) break;
+      depth += 1;
+      if (depth >= MAX_SUBAGENT_SPAWN_DEPTH) {
+        throw new PaseoToolInputError(
+          `Subagent nesting depth limit (${MAX_SUBAGENT_SPAWN_DEPTH}) reached: execute your assigned task directly instead of spawning further child agents via create_agent.`,
+        );
+      }
+      const parentKey = `${parent.serverId}:${parent.agentId}`;
+      if (visited.has(parentKey)) {
+        throw new PaseoToolInputError(
+          `Subagent nesting depth limit (${MAX_SUBAGENT_SPAWN_DEPTH}) reached: cannot spawn child agents from a cyclic parent lineage.`,
+        );
+      }
+      visited.add(parentKey);
+      current = parent;
+    }
+    return current;
+  }
+
+  async function countActiveTreeDescendants(root: AgentAddress): Promise<number> {
+    const storedActive = await agentStorage.listActive();
+    const activeLabels = new Map<string, Record<string, string>>();
+    for (const record of storedActive) {
+      if (!record.internal) {
+        activeLabels.set(record.id, record.labels);
+      }
+    }
+    for (const live of agentManager.listAgents()) {
+      if (activeLabels.has(live.id) || !(await agentStorage.get(live.id))?.archivedAt) {
+        activeLabels.set(live.id, live.labels ?? {});
+      }
+    }
+
+    const rootKey = `${root.serverId}:${root.agentId}`;
+    const memo = new Map<string, boolean>([[rootKey, true]]);
+    const extraLabels = new Map<string, Record<string, string> | undefined>();
+
+    async function lookupLabels(
+      address: AgentAddress,
+    ): Promise<Record<string, string> | undefined> {
+      if (address.serverId !== localServerId) return undefined;
+      const active = activeLabels.get(address.agentId);
+      if (active !== undefined) return active;
+      if (extraLabels.has(address.agentId)) return extraLabels.get(address.agentId);
+      const found = (await lookupLocalAgent(address.agentId))?.labels;
+      extraLabels.set(address.agentId, found);
+      return found;
+    }
+
+    async function isDescendantOfRoot(agentId: string): Promise<boolean> {
+      const startKey = `${localServerId}:${agentId}`;
+      if (startKey === rootKey) return false;
+      const chain: string[] = [];
+      const seen = new Set<string>();
+      let current: AgentAddress = { serverId: localServerId, agentId };
+      let matched = false;
+      while (true) {
+        const key = `${current.serverId}:${current.agentId}`;
+        const cached = memo.get(key);
+        if (cached !== undefined) {
+          matched = cached;
+          break;
+        }
+        if (seen.has(key)) {
+          matched = false;
+          break;
+        }
+        seen.add(key);
+        chain.push(key);
+        const labels = await lookupLabels(current);
+        if (!labels) break;
+        const parent = getParentAddressFromLabels(labels, current.serverId);
+        if (!parent) break;
+        current = parent;
+      }
+      for (const key of chain) memo.set(key, matched);
+      return matched;
+    }
+
+    let count = 0;
+    for (const agentId of activeLabels.keys()) {
+      if (await isDescendantOfRoot(agentId)) count += 1;
+    }
+    return count;
+  }
+
+  async function withSubagentSpawnPermit<T>(run: () => Promise<T>): Promise<T> {
+    const root = await resolveCallerTreeRoot();
+    const rootKey = `${root.serverId}:${root.agentId}`;
+    const gate = getSpawnGateState(agentManager);
+
+    const prevTail = gate.admissionTailByRoot.get(rootKey) ?? Promise.resolve();
+    let releaseAdmission!: () => void;
+    const nextTail = new Promise<void>((resolve) => {
+      releaseAdmission = resolve;
+    });
+    gate.admissionTailByRoot.set(rootKey, nextTail);
+
+    let reserved = false;
+    try {
+      await prevTail;
+      const activeCount = await countActiveTreeDescendants(root);
+      const inFlight = gate.inFlightByRoot.get(rootKey) ?? 0;
+      if (activeCount + inFlight >= MAX_ACTIVE_TREE_SUBAGENTS) {
+        throw new PaseoToolInputError(
+          `Active subagent limit (${MAX_ACTIVE_TREE_SUBAGENTS}) reached for this session tree: reuse or archive finished subagents before calling create_agent.`,
+        );
+      }
+      gate.inFlightByRoot.set(rootKey, inFlight + 1);
+      reserved = true;
+    } finally {
+      releaseAdmission();
+      if (gate.admissionTailByRoot.get(rootKey) === nextTail) {
+        gate.admissionTailByRoot.delete(rootKey);
+      }
+    }
+
+    try {
+      return await run();
+    } finally {
+      if (reserved) {
+        const remaining = (gate.inFlightByRoot.get(rootKey) ?? 1) - 1;
+        if (remaining <= 0) gate.inFlightByRoot.delete(rootKey);
+        else gate.inFlightByRoot.set(rootKey, remaining);
+      }
+    }
+  }
+
+  return {
+    assertMutableLabels,
+    isDescendant,
+    assertDescendant,
+    assertSelfWithinCeiling,
+    withSubagentSpawnPermit,
+  };
 }

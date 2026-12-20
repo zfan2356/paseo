@@ -2155,45 +2155,47 @@ function createToolCatalog(
       const selectedProvider = resolveRequiredProviderModel(provider).provider;
       const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       callerPolicy.assertMutableLabels(parsedArgs.labels);
-      const { snapshot } = await createAgentCommand(
-        {
-          agentManager,
-          agentStorage,
-          agentSubscriptions: options.agentSubscriptions?.(),
-          logger: childLogger,
-          paseoHome: options.paseoHome,
-          worktreesRoot: options.worktreesRoot,
-          terminalManager,
-          providerSnapshotManager,
-          createPaseoWorktree: options.createPaseoWorktree,
-          ...(options.ensureWorkspaceForCreate
-            ? { ensureWorkspaceForCreate: options.ensureWorkspaceForCreate }
-            : {}),
-        },
-        {
-          kind: "mcp",
-          provider,
-          title: parsedArgs.title,
-          initialPrompt: parsedArgs.initialPrompt,
-          config: createConfig,
-          cwd: resolvedArgs.cwd,
-          workspaceId: resolvedArgs.workspaceId,
-          thinking: thinkingOptionId,
-          providerOptions,
-          labels: {
-            ...parsedArgs.labels,
-            ...(callerAgentId && !detached && options.serverId
-              ? { "paseo.parent-server-id": options.serverId }
+      const { snapshot } = await callerPolicy.withSubagentSpawnPermit(() =>
+        createAgentCommand(
+          {
+            agentManager,
+            agentStorage,
+            agentSubscriptions: options.agentSubscriptions?.(),
+            logger: childLogger,
+            paseoHome: options.paseoHome,
+            worktreesRoot: options.worktreesRoot,
+            terminalManager,
+            providerSnapshotManager,
+            createPaseoWorktree: options.createPaseoWorktree,
+            ...(options.ensureWorkspaceForCreate
+              ? { ensureWorkspaceForCreate: options.ensureWorkspaceForCreate }
               : {}),
           },
-          mode: settings.modeId,
-          promptFailure: "throw",
-          subscribe,
-          background: parsedArgs.background,
-          detached,
-          callerAgentId,
-          callerContext,
-        },
+          {
+            kind: "mcp",
+            provider,
+            title: parsedArgs.title,
+            initialPrompt: parsedArgs.initialPrompt,
+            config: createConfig,
+            cwd: resolvedArgs.cwd,
+            workspaceId: resolvedArgs.workspaceId,
+            thinking: thinkingOptionId,
+            providerOptions,
+            labels: {
+              ...parsedArgs.labels,
+              ...(callerAgentId && !detached && options.serverId
+                ? { "paseo.parent-server-id": options.serverId }
+                : {}),
+            },
+            mode: settings.modeId,
+            promptFailure: "throw",
+            subscribe,
+            background: parsedArgs.background,
+            detached,
+            callerAgentId,
+            callerContext,
+          },
+        ),
       );
 
       // Return immediately for async creation.

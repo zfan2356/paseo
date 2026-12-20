@@ -261,7 +261,7 @@ function resolverFor(client: DaemonClient, caller: Caller | null) {
     serverId: "origin",
     callerAgentId: caller ? "caller" : undefined,
     caller: () => caller,
-    callerPolicy: { assertMutableLabels() {} },
+    callerPolicy: { assertMutableLabels() {}, withSubagentSpawnPermit: (run) => run() },
     local: {} as HostOperations,
     hosts: () => ({
       directory: async () => ({ self: { serverId: "origin", label: "Origin" }, hosts: [] }),
@@ -1389,7 +1389,7 @@ test("routed host client advertises projectless_workspaces and rounds-trip isola
   const routedResolver = createHostResolver({
     serverId: "origin",
     caller: () => null,
-    callerPolicy: { assertMutableLabels() {} },
+    callerPolicy: { assertMutableLabels() {}, withSubagentSpawnPermit: (run) => run() },
     local: {} as HostOperations,
     hosts: () => toolHosts,
   });

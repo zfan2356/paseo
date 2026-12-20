@@ -398,7 +398,7 @@ export function createHostResolver(input: {
   callerAgentId?: string;
   /** The destination can't see the caller, so its background and mode defaults resolve before routing. */
   caller: () => (BackgroundCaller & { provider: string; currentModeId: string | null }) | null;
-  callerPolicy: Pick<AgentCallerPolicy, "assertMutableLabels">;
+  callerPolicy: Pick<AgentCallerPolicy, "assertMutableLabels" | "withSubagentSpawnPermit">;
   lockedCwd?: string;
 }) {
   return {
@@ -432,23 +432,25 @@ export function createHostResolver(input: {
                 ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
                 : {}),
             };
-            const snapshot = await client.createAgent({
-              config: {
-                provider,
-                model,
-                cwd: workspace.workspaceDirectory,
-                title: parsed.title,
-                modeId,
-                thinkingOptionId: parsed.settings?.thinkingOptionId,
-                featureValues: providerOptions,
-              },
-              workspaceId: parsed.workspaceId,
-              // Older hosts reject any background with a workspaceId, so a visible create omits it.
-              ...(inheritAgentBackground(parsed.background, caller) ? { background: true } : {}),
-              labels,
-              initialPrompt: parsed.initialPrompt,
-              idempotencyKey: parsed.idempotencyKey,
-            });
+            const snapshot = await input.callerPolicy.withSubagentSpawnPermit(() =>
+              client.createAgent({
+                config: {
+                  provider,
+                  model,
+                  cwd: workspace.workspaceDirectory,
+                  title: parsed.title,
+                  modeId,
+                  thinkingOptionId: parsed.settings?.thinkingOptionId,
+                  featureValues: providerOptions,
+                },
+                workspaceId: parsed.workspaceId,
+                // Older hosts reject any background with a workspaceId, so a visible create omits it.
+                ...(inheritAgentBackground(parsed.background, caller) ? { background: true } : {}),
+                labels,
+                initialPrompt: parsed.initialPrompt,
+                idempotencyKey: parsed.idempotencyKey,
+              }),
+            );
             return result({
               agentId: snapshot.id,
               type: snapshot.provider,

@@ -8,7 +8,11 @@ import type { StoredSchedule } from "@getpaseo/protocol/schedule/types";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import type { ScheduleService } from "../schedule/service.js";
 import { createProviderSnapshotManagerStub } from "../test-utils/session-stubs.js";
-import { createAgentCallerPolicy } from "./agent-caller-policy.js";
+import {
+  createAgentCallerPolicy,
+  MAX_ACTIVE_TREE_SUBAGENTS,
+  MAX_SUBAGENT_SPAWN_DEPTH,
+} from "./agent-caller-policy.js";
 import { AgentManager } from "./agent-manager.js";
 import type {
   AgentCapabilityFlags,
@@ -830,5 +834,94 @@ describe("agent MCP caller authorization policy", () => {
       }),
     ).resolves.toMatchObject({ structuredContent: { success: true } });
     expect(h.agentManager.getAgent(unrelated.id)?.currentModeId).toBe("bypassPermissions");
+  });
+
+  it("caps create_agent nesting depth at MAX_SUBAGENT_SPAWN_DEPTH on local and remote hosts", async () => {
+    const h = await createHarness();
+    const root = await h.spawn("claude", { modeId: "default" });
+
+    // Depth 0 -> depth 1 is allowed.
+    const childResult = await h
+      .catalogFor(root.id)
+      .executeTool("create_agent", createArgs("claude/sonnet"));
+    const childId = (childResult.structuredContent as { agentId: string }).agentId;
+
+    // Depth 1 -> depth 2 is allowed.
+    const grandchildResult = await h
+      .catalogFor(childId)
+      .executeTool("create_agent", createArgs("claude/sonnet"));
+    const grandchildId = (grandchildResult.structuredContent as { agentId: string }).agentId;
+
+    // Depth 2 -> depth 3 is rejected (even when detached=true or targeting a remote host).
+    const grandchildCatalog = h.catalogFor(grandchildId);
+    await expect(
+      grandchildCatalog.executeTool("create_agent", createArgs("claude/sonnet")),
+    ).rejects.toThrow(`Subagent nesting depth limit (${MAX_SUBAGENT_SPAWN_DEPTH}) reached`);
+    await expect(
+      grandchildCatalog.executeTool("create_agent", {
+        ...createArgs("claude/sonnet"),
+        detached: true,
+      }),
+    ).rejects.toThrow(PaseoToolInputError);
+
+    const remote = remoteResolverFor(h, grandchildId);
+    await expect(
+      remote.resolver.use("srv_remote", (host) =>
+        host.createAgent({ ...createArgs("codex/gpt-5.4"), workspaceId: "wks_r" }, {}),
+      ),
+    ).rejects.toThrow(PaseoToolInputError);
+    expect(remote.createAgent).not.toHaveBeenCalled();
+
+    // Cyclic parent lineage is also rejected.
+    const cycleA = await h.spawn("claude", { modeId: "default" });
+    const cycleB = await h.spawn("claude", { modeId: "default", parentId: cycleA.id });
+    await h.agentManager.setLabels(cycleA.id, { [PARENT_AGENT_ID_LABEL]: cycleB.id });
+    await expect(
+      h.catalogFor(cycleA.id).executeTool("create_agent", createArgs("claude/sonnet")),
+    ).rejects.toThrow(PaseoToolInputError);
+  });
+
+  it("caps concurrent and cumulative active subagents per session tree and frees slots on archive", async () => {
+    const h = await createHarness();
+    const root = await h.spawn("claude", { modeId: "default" });
+    const otherRoot = await h.spawn("claude", { modeId: "default" });
+    const rootCatalog = h.catalogFor(root.id);
+
+    // Parallel burst above the tree cap admits exactly MAX_ACTIVE_TREE_SUBAGENTS and rejects extras.
+    const burst = await Promise.allSettled(
+      Array.from({ length: MAX_ACTIVE_TREE_SUBAGENTS + 3 }, (_, idx) =>
+        rootCatalog.executeTool("create_agent", {
+          ...createArgs("claude/sonnet"),
+          title: `Worker ${idx}`,
+        }),
+      ),
+    );
+    const fulfilled = burst.filter((r) => r.status === "fulfilled");
+    const rejected = burst.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(MAX_ACTIVE_TREE_SUBAGENTS);
+    expect(rejected).toHaveLength(3);
+    for (const r of rejected) {
+      expect((r as PromiseRejectedResult).reason).toBeInstanceOf(PaseoToolInputError);
+    }
+
+    // A depth-1 child in the same tree shares the same tree cap.
+    const firstChildId = (
+      (fulfilled[0] as PromiseFulfilledResult<{ structuredContent?: unknown }>).value
+        .structuredContent as { agentId: string }
+    ).agentId;
+    await expect(
+      h.catalogFor(firstChildId).executeTool("create_agent", createArgs("claude/sonnet")),
+    ).rejects.toThrow(`Active subagent limit (${MAX_ACTIVE_TREE_SUBAGENTS}) reached`);
+
+    // An independent root session tree is unaffected.
+    await expect(
+      h.catalogFor(otherRoot.id).executeTool("create_agent", createArgs("claude/sonnet")),
+    ).resolves.toMatchObject({ structuredContent: { type: "claude" } });
+
+    // Archiving one child frees a slot in the original tree.
+    await h.agentManager.archiveAgent(firstChildId);
+    await expect(
+      rootCatalog.executeTool("create_agent", createArgs("claude/sonnet")),
+    ).resolves.toMatchObject({ structuredContent: { type: "claude" } });
   });
 });
