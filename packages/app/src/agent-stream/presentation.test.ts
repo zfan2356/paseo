@@ -249,6 +249,44 @@ describe("stream presentation through installed plugins", () => {
     expect(completed.head).toEqual([]);
   });
 
+  it("projects head assistant messages as complete when no turn is active", () => {
+    const present = createStreamPresentation();
+    const transform = installedTransform(installProbe("assistant_message"));
+    const head: StreamItem[] = [
+      {
+        kind: "assistant_message",
+        id: "reply-idle-head",
+        messageId: "step-583",
+        text: "Summary after background wakeup",
+        timestamp: new Date(1000),
+      },
+    ];
+
+    const active = present({
+      ...presentationOptions,
+      display: "collapseProcess",
+      tail: [],
+      head,
+      transform,
+      isTurnActive: true,
+    });
+    expect(pluginData(rows(active))).toEqual([
+      { text: "Summary after background wakeup", phase: "streaming" },
+    ]);
+
+    const settled = present({
+      ...presentationOptions,
+      display: "collapseProcess",
+      tail: [],
+      head,
+      transform,
+      isTurnActive: false,
+    });
+    expect(pluginData(rows(settled))).toEqual([
+      { text: "Summary after background wakeup", phase: "complete" },
+    ]);
+  });
+
   it("keeps blank lines inside an open native code fence", () => {
     const harness = streamHarness();
     harness.send(assistant("Intro\n\n```ts\nconst a = 1;"));

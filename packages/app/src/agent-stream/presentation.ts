@@ -226,9 +226,11 @@ export function createStreamPresentation() {
       historySource = input.tail;
       historyTransform = input.transform;
     }
-    const head = projectPluginTimelineItems(input.head, input.transform, "streaming").map(
-      presentRow,
-    );
+    const head = projectPluginTimelineItems(
+      input.head,
+      input.transform,
+      input.isTurnActive ? "streaming" : "complete",
+    ).map(presentRow);
     const reports = projectReports(historyRows, head);
     if (
       preparedTail !== reports.tail ||
