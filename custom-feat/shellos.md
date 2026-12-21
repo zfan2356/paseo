@@ -93,8 +93,10 @@ On desktop, opening ShellOS starts a private code-server in the background.
 The highest executable numeric build under `~/.local/share/tode/code-server`
 uses the existing `~/.local/share/tode/vscode/{user-data,extensions}`. Settings,
 theme, keybindings, patched workbench and extension state come from this
-installation. Workspace Trust still applies. A missing installation leaves
-the terminal usable. The workbench process ends when the plugin stops.
+installation. Workspace Trust is disabled for this private ShellOS server, so
+each selected folder opens with the full workbench enabled. A missing
+installation leaves the terminal usable. The workbench process ends when the
+plugin stops.
 
 Code-server listens on a random loopback port and requires a random password.
 Paseo prepares the host's existing browser partition before navigation. Remote

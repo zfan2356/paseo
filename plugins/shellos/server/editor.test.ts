@@ -83,6 +83,7 @@ it("shares an isolated numeric-version launch and replaces it after exit", async
       path.join(root, "vscode/user-data"),
       path.join(runtime, "config.yaml"),
       path.join(runtime, "session.sock"),
+      "--disable-workspace-trust",
     ]),
   );
   process.kill(pid, "SIGKILL");
