@@ -155,6 +155,9 @@ export class TodeEditor {
           "--disable-proxy",
           "--disable-update-check",
           "--disable-telemetry",
+          // ShellOS runs on a trusted host and should open every selected
+          // folder with the full workbench enabled.
+          "--disable-workspace-trust",
           "--ignore-last-opened",
           "--disable-getting-started-override",
         ],
