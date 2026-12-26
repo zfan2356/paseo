@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MenuBarQuotaReportSchema } from "./quotas.js";
-import { MenuBarQuotaPreferenceSchema } from "./quota-preference.js";
+import { MenuBarQuotaPreferenceSchema } from "./quota-schema.js";
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const identifier = z.string().trim().min(1).max(512);

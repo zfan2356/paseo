@@ -3,7 +3,6 @@ import { View } from "react-native";
 import type { ReactNode } from "react";
 import { useCenterChromeLayout } from "@/shell-layout/provider";
 import type { ShellHeaderVariant } from "@/shell-layout/types";
-import { WorkspaceTabMeasurementScope } from "./workspace-desktop-tabs-row";
 import type { WorkspaceTabDescriptor } from "./workspace-tabs-types";
 
 /**
@@ -25,11 +24,9 @@ export function AdaptiveWorkspaceChrome({
   const centerChrome = useCenterChromeLayout();
   const resolvedVariant = headerVariant ?? centerChrome.headerVariant;
   return (
-    <WorkspaceTabMeasurementScope>
-      <View onLayout={publishChromeClearance} dataSet={workspaceChromeSlot(materialTab)}>
-        {compactHeader === null || resolvedVariant === "full" ? children : compactHeader}
-      </View>
-    </WorkspaceTabMeasurementScope>
+    <View onLayout={publishChromeClearance} dataSet={workspaceChromeSlot(materialTab)}>
+      {compactHeader === null || resolvedVariant === "full" ? children : compactHeader}
+    </View>
   );
 }
 

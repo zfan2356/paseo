@@ -27,30 +27,21 @@ import {
 } from "@/utils/terminal-keys";
 import { materializeDefaultInverseSgr } from "./inverse-sgr";
 import { isEmulatorGeneratedProtocolReply } from "./terminal-protocol-reply";
-import {
-  createTerminalLocalFileLinkProvider,
-  type TerminalLocalFileLinkSource,
-  type TerminalLocalFileLinkTarget,
-} from "../local-links/terminal-local-link-provider";
+import { createTerminalLocalFileLinkProvider } from "../local-links/terminal-local-link-provider";
+import type {
+  TerminalClipboardWriter,
+  TerminalFindHandle,
+  TerminalFindResult,
+  TerminalKeyEvent,
+  TerminalLocalFileLinkSource,
+  TerminalLocalFileLinkTarget,
+  TerminalOutputData,
+  TerminalResizeEvent,
+} from "@/components/terminal-emulator-contract";
 import { isFindShortcut, type FindShortcutPlatform } from "@/pane-find/find-shortcut";
 import { isMacUserAgent } from "@/utils/mac-user-agent";
 import { resolveTerminalFontFamily, resolveTerminalFontSize } from "./terminal-font";
 import { imageExtension, readTerminalFile, type TerminalFile } from "../file-paste";
-
-export type TerminalOutputData = Uint8Array;
-
-export interface TerminalFindHandle {
-  setWidgetSize(size: { width: number; height: number }): void;
-  search(query: string, direction?: "next" | "previous"): void;
-  clear(): void;
-}
-
-export interface TerminalFindResult {
-  resultIndex: number;
-  resultCount: number;
-  limited: boolean;
-  placement: "top" | "bottom";
-}
 
 const FIND_HIGHLIGHT_LIMIT = 20_000;
 
@@ -64,17 +55,12 @@ export interface TerminalEmulatorRuntimeMountInput {
 }
 
 export interface TerminalEmulatorRuntimeCallbacks {
+  onSelectionChange?: (hasSelection: boolean) => void;
   onFindRequest?: () => void;
   onFindResult?: (result: TerminalFindResult) => void;
   onInput?: (data: string) => Promise<void> | void;
   onResize?: (input: TerminalResizeEvent) => Promise<void> | void;
-  onTerminalKey?: (input: {
-    key: string;
-    ctrl: boolean;
-    shift: boolean;
-    alt: boolean;
-    meta: boolean;
-  }) => Promise<void> | void;
+  onTerminalKey?: (input: TerminalKeyEvent) => Promise<void> | void;
   onPendingModifiersConsumed?: () => Promise<void> | void;
   onOpenExternalUrl?: (url: string) => Promise<void> | void;
   onResolveLocalFileLink?: (
@@ -87,13 +73,6 @@ export interface TerminalEmulatorRuntimeCallbacks {
   onInputModeChange?: (state: TerminalInputModeState) => Promise<void> | void;
   /** A paste gesture that can carry a file; resolves to null when it carried none. */
   onFilePaste?: (file: Promise<TerminalFile | null>) => void;
-}
-
-export interface TerminalResizeEvent {
-  rows: number;
-  cols: number;
-  shouldClaim: boolean;
-  forceClaim?: boolean;
 }
 
 export interface TerminalResizeRequest {
@@ -784,6 +763,9 @@ export class TerminalEmulatorRuntime {
     for (const type of USER_INPUT_EVENT_TYPES) {
       input.host.addEventListener(type, recordUserInputEvent, true);
     }
+    const selectionDisposable = terminal.onSelectionChange(() => {
+      this.callbacks.onSelectionChange?.(terminal.hasSelection());
+    });
     const inputDisposable = terminal.onData((data) => {
       if (this.suppressInput && !this.isDispatchingUserInput()) {
         return;
@@ -884,6 +866,7 @@ export class TerminalEmulatorRuntime {
 
     const disposables: TerminalEmulatorRuntimeDisposables = {
       disposeInput: () => {
+        selectionDisposable.dispose();
         inputDisposable.dispose();
       },
       disconnectResizeObserver: () => {
@@ -977,6 +960,12 @@ export class TerminalEmulatorRuntime {
       ...(input.onCommitted ? { onCommitted: input.onCommitted } : {}),
     });
     this.processOutputQueue();
+  }
+
+  async copySelection(clipboard: TerminalClipboardWriter): Promise<string> {
+    const text = this.terminal?.getSelection() ?? "";
+    if (text) await clipboard.writeText(text);
+    return text;
   }
 
   clearScrollback(): void {

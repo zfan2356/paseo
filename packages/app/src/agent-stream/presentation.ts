@@ -9,7 +9,7 @@ import {
   type ToolCallDetailLevel,
   type ToolCallDetailProjection,
 } from "@/tool-calls/detail-level/projection";
-import { type StreamItem, type UserMessageItem } from "@/types/stream";
+import { finalizeActiveThoughts, type StreamItem, type UserMessageItem } from "@/types/stream";
 import { collapseTurns, type ProcessExpansion, type TurnCollapse } from "./turn-collapse/model";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import { createAgentReportProjection } from "./agent-reports/model";
@@ -27,6 +27,7 @@ interface PresentationInput {
   unfoldedTurnHostIds?: ReadonlySet<string>;
   isTurnActive: boolean;
   activeTurnId?: string | null;
+  hasPendingPermission?: boolean;
 }
 
 export interface StreamPresentation extends ToolCallDetailProjection {
@@ -76,6 +77,22 @@ function isLatestTurnOpenInStream(
   return isTurnActive && (last?.turnId === undefined || activeTurnId === last.turnId);
 }
 
+function resolveThoughtActivity(input: PresentationInput) {
+  const latest = input.head.at(-1) ?? input.tail.at(-1);
+  const thoughtTurn = latest?.kind === "thought" ? latest.turnId : undefined;
+  const identified = thoughtTurn !== undefined && input.activeTurnId !== undefined;
+  const replaced = identified && thoughtTurn !== input.activeTurnId;
+  const active = input.isTurnActive && !replaced;
+  const streaming = active && !input.hasPendingPermission;
+  // Cache restore puts the former live head in history. A directory-only
+  // completion still has to reach plugins before they project those rows.
+  const retained = input.tail.at(-1);
+  const cachedThinking = retained?.kind === "thought" && retained.status === "loading";
+  const historyIsLatest = input.head.length === 0;
+  const keepLatest = streaming && cachedThinking && historyIsLatest;
+  return { active, streaming, activeHistoryThought: keepLatest ? retained : undefined };
+}
+
 /** Source messages reach plugins before display projection. */
 export function createStreamPresentation() {
   const userMessageCache = new WeakMap<UserMessageItem, UserMessageItem>();
@@ -97,6 +114,7 @@ export function createStreamPresentation() {
   }
 
   let historySource: StreamItem[] | undefined;
+  let historyThought: StreamItem | undefined;
   let historyTransform: TimelineItemTransform | undefined;
   let historyRows: StreamItem[] = [];
   let preparedTail: StreamItem[] | undefined;
@@ -220,14 +238,19 @@ export function createStreamPresentation() {
   return (input: PresentationInput): StreamPresentation => {
     const level: ToolCallDetailLevel =
       input.display === "full" || input.display === "collapseProcess" ? "detailed" : "overview";
-    // Retained history is not reprojected or regrouped on each live text update.
-    if (historySource !== input.tail || historyTransform !== input.transform) {
-      historyRows = projectPluginTimelineItems(input.tail, input.transform).map(presentRow);
+    const { active, streaming, activeHistoryThought } = resolveThoughtActivity(input);
+    const historyChanged = historySource !== input.tail || historyTransform !== input.transform;
+    if (historyChanged || historyThought !== activeHistoryThought) {
+      const history = finalizeActiveThoughts(input.tail, activeHistoryThought);
+      historyRows = projectPluginTimelineItems(history, input.transform).map(presentRow);
       historySource = input.tail;
       historyTransform = input.transform;
+      historyThought = activeHistoryThought;
     }
+    let live = input.head;
+    if (!streaming) live = finalizeActiveThoughts(live);
     const head = projectPluginTimelineItems(
-      input.head,
+      live,
       input.transform,
       input.isTurnActive ? "streaming" : "complete",
     ).map(presentRow);
@@ -250,7 +273,7 @@ export function createStreamPresentation() {
       tail: reports.tail,
       head: reports.head,
       preparedHistory,
-      isTurnActive: input.isTurnActive,
+      isTurnActive: active,
     });
     const result = collapse(projection, input);
     // Only the trailing retained group can absorb head rows. Reuse the retained

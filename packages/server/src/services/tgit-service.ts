@@ -480,6 +480,9 @@ export function createTgitService(options: CreateTgitServiceOptions = {}): Forge
         headRepositorySshUrl,
         headRepositoryUrl,
         isCrossRepository,
+        headTrust: isCrossRepository
+          ? { trusted: false, headRepository: source.path_with_namespace }
+          : { trusted: true },
         checkoutRefs: [{ remoteName: checkoutRemote, remoteRef: `refs/heads/${mr.source_branch}` }],
       };
     },

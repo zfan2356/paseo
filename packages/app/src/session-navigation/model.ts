@@ -2,6 +2,8 @@ import type { SessionContext } from "@getpaseo/protocol/session-context";
 import { isWorkspaceRootAgent } from "@/subagents/policies";
 
 interface SessionIdentity {
+  serverId: string;
+  labels: Record<string, string>;
   id: string;
   workspaceId?: string;
   parentAgentId: string | null;

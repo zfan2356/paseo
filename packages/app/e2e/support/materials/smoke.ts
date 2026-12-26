@@ -318,8 +318,9 @@ export async function checkDockedExplorer(
           return found;
         };
         const separator = document.querySelector(
-          '[data-testid="workspace-explorer-sidebar-resize-handle"] [role="separator"]',
+          '[data-testid="workspace-explorer-sidebar-resize-handle"][role="separator"]',
         );
+        const rule = visible('[data-testid="dock-divider-left"]');
         const s = sidebar?.getBoundingClientRect();
         const e = explorer?.getBoundingClientRect();
         return {
@@ -337,7 +338,7 @@ export async function checkDockedExplorer(
           shadow: style.boxShadow !== "none",
           explorerOpaque: explorer ? opaqueIn(explorer) : null,
           // The Explorer's resize handle used to draw the dividing line.
-          explorerRule: separator?.parentElement ? fill(separator.parentElement) : null,
+          explorerRule: rule ? fill(rule) : null,
           floor: fill(frame),
           leftHandle: s
             ? handle(

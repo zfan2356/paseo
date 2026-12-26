@@ -1,11 +1,7 @@
-import { z } from "zod";
+import type { MenuBarQuotaPreference } from "./quota-schema.js";
 import type { MenuBarQuotaItem } from "./quotas.js";
+export type { MenuBarQuotaPreference } from "./quota-schema.js";
 
-export const MenuBarQuotaPreferenceSchema = z.object({
-  accountId: z.string().max(2048).nullable().catch(null),
-  display: z.enum(["remaining", "used", "hidden"]).catch("remaining"),
-});
-export type MenuBarQuotaPreference = z.infer<typeof MenuBarQuotaPreferenceSchema>;
 export const DEFAULT_MENU_BAR_QUOTA: MenuBarQuotaPreference = {
   accountId: null,
   display: "remaining",

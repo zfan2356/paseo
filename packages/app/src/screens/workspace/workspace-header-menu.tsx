@@ -30,6 +30,7 @@ import { useArchivedAgentsMenu } from "@/archived-agents";
 import { Shortcut } from "@/components/ui/shortcut";
 import { TerminalProfileIcon } from "@/components/terminal-profile-icon";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 import { useShortcutKeys } from "@/keyboard";
 import { useWorkspaceArchiveAction } from "@/workspace/use-workspace-archive-action";
 import type { WorkspaceRef } from "@/workspace/ref";
@@ -258,7 +259,7 @@ export interface WorkspaceHeaderMenuMobileProps extends WorkspaceHeaderWorkspace
   createTerminalDisabled: boolean;
   canReopenClosedTab: boolean;
   onReopenClosedTab: () => void;
-  onCreateTerminalWithProfile: (profile: TerminalProfile, paneId?: string) => void;
+  onCreateTerminal: (input: { profile: TerminalProfile; paneId?: string }) => void;
   onCreateBrowser: (input?: { paneId?: string }) => void;
 }
 
@@ -277,7 +278,7 @@ export function WorkspaceHeaderMenuMobile({
   createTerminalDisabled,
   canReopenClosedTab,
   onReopenClosedTab,
-  onCreateTerminalWithProfile,
+  onCreateTerminal,
   onCreateBrowser,
   agentActions,
   pane,
@@ -285,14 +286,16 @@ export function WorkspaceHeaderMenuMobile({
   ...workspaceActions
 }: WorkspaceHeaderMenuMobileProps) {
   const { serverId, workspaceId } = workspace;
+  // The button stays mounted across workspaces; an open menu belongs to the one it acts on.
+  const [isOpen, setIsOpen] = useKeyedState(workspace.key, false);
   const paneId = pane?.id;
   const handleCreateBrowser = useCallback(
     () => onCreateBrowser({ paneId }),
     [onCreateBrowser, paneId],
   );
   const handleCreateTerminalWithProfile = useCallback(
-    (profile: TerminalProfile) => onCreateTerminalWithProfile(profile, paneId),
-    [onCreateTerminalWithProfile, paneId],
+    (profile: TerminalProfile) => onCreateTerminal({ profile, paneId }),
+    [onCreateTerminal, paneId],
   );
   const { t } = useTranslation();
   const router = useRouter();
@@ -338,7 +341,7 @@ export function WorkspaceHeaderMenuMobile({
   );
 
   return (
-    <DropdownMenu compactMode="sheet">
+    <DropdownMenu open={isOpen} onOpenChange={setIsOpen} compactMode="sheet">
       <DropdownMenuTrigger
         testID="workspace-header-menu-trigger"
         style={triggerStyle}

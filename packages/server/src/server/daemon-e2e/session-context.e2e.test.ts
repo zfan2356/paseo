@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, mkdir } from "node:fs/promises";
+import { removeTempDir, createTempDir } from "../../test-utils/temp-dir.js";
+import { readFile, rm, mkdir } from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
-import pino from "pino";
+import { withHomeAgentStorage } from "../test-utils/agent-storage.js";
 import { afterEach, expect, test } from "vitest";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestPaseoDaemon, type TestPaseoDaemon } from "../test-utils/paseo-daemon.js";
-import { AgentStorage, parseStoredAgentRecord } from "../agent/agent-storage.js";
+import { parseStoredAgentRecord } from "../agent/agent-storage.js";
 import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 import type { SessionContext } from "@getpaseo/protocol/session-context";
 
@@ -15,7 +15,7 @@ const roots: string[] = [];
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close();
   for (const daemon of daemons.splice(0)) await daemon.close();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) await removeTempDir(root);
 });
 async function start(root: string) {
   const daemon = await createTestPaseoDaemon({ paseoHomeRoot: root, cleanup: false });
@@ -35,7 +35,7 @@ async function connect(daemon: TestPaseoDaemon, legacy = false) {
 }
 
 test("context RPCs isolate subscribed sources, preserve execution identity, release and survive downgrade/restart", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "paseo-context-e2e-"));
+  const root = await createTempDir("paseo-context-e2e-", { cleanup: "manual" });
   roots.push(root);
   const directory = path.join(root, "directory");
   await mkdir(directory);
@@ -113,16 +113,13 @@ test("context RPCs isolate subscribed sources, preserve execution identity, rele
   clients.length = 0;
   await daemon.close();
   daemons.length = 0;
-  // AgentStorage is unchanged by this feature: its stripping schema represents the old writer.
-  const oldStorage = new AgentStorage(
-    path.join(daemon.paseoHome, "agents"),
-    pino({ level: "silent" }),
-  );
-  await oldStorage.initialize();
-  const oldRecord = await oldStorage.get(agent.id);
-  if (!oldRecord) throw new Error("Agent missing after stop");
-  await oldStorage.upsert({ ...oldRecord, title: "Written by older daemon" });
-  await oldStorage.flush();
+  // A writer that only knows the agent row must leave the separate context file intact.
+  await withHomeAgentStorage(daemon.paseoHome, async (storage) => {
+    const record = await storage.get(agent.id);
+    if (!record) throw new Error("Agent missing after stop");
+    await storage.upsert({ ...record, title: "Written by older daemon" });
+    await storage.flush();
+  });
   expect(await readFile(file, "utf8")).toBe(before);
   const restarted = await start(root);
   const reader = await connect(restarted);
@@ -135,7 +132,7 @@ test("context RPCs isolate subscribed sources, preserve execution identity, rele
 }, 60_000);
 
 test("first upgraded boot imports a fixed cohort before any legacy client can edit workspace metadata", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "paseo-context-cohort-"));
+  const root = await createTempDir("paseo-context-cohort-", { cleanup: "manual" });
   roots.push(root);
   const directory = path.join(root, "directory");
   await mkdir(directory);

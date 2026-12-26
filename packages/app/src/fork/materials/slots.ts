@@ -17,6 +17,7 @@ export const MATERIAL_SLOTS = {
   window: { material: "window" },
   panelFrame: { material: "panel-frame" },
   panel: { material: "panel" },
+  dockDivider: { material: "dock-divider" },
   sidebar: { material: "sidebar" },
   workspaceRow: { material: "workspace-row" },
   workspaceColumn: { material: "workspace-column" },

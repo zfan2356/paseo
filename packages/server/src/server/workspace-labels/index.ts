@@ -1,6 +1,6 @@
 import type { SessionContextStore } from "../session-context-store.js";
 import { join } from "node:path";
-import type { FileBackedWorkspaceRegistry } from "../workspace-registry.js";
+import type { WorkspaceLabelRegistry } from "../workspace-registry.js";
 import { WorkspaceLabelCatalogStore } from "./internal/catalog-store.js";
 import { WorkspaceLabelService } from "./internal/service.js";
 import type { WorkspaceLabelDefinition } from "@getpaseo/protocol/workspace-labels";
@@ -12,7 +12,7 @@ export { WorkspaceLabelStorageUncertainError } from "./internal/catalog-store.js
 export function createWorkspaceLabelService(input: {
   paseoHome: string;
   sessionContexts?: SessionContextStore;
-  workspaceRegistry: FileBackedWorkspaceRegistry;
+  workspaceRegistry: WorkspaceLabelRegistry;
   writeCatalog?: (filePath: string, labels: readonly WorkspaceLabelDefinition[]) => Promise<void>;
   writeTransaction?: (filePath: string, transaction: unknown) => Promise<void>;
   removeTransaction?: (filePath: string) => Promise<void>;

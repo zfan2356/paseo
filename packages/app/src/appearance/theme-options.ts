@@ -5,6 +5,7 @@ import { resolveThemeSelection } from "./theme-selection";
 import { useContributedThemes } from "./provider";
 import {
   resolveThemeCatalog,
+  type BuiltInThemeLabel,
   type BuiltInThemePreference,
   type ThemeCatalogOption,
 } from "./theme-catalog";
@@ -25,7 +26,7 @@ export function useThemeOptions(): readonly ThemeCatalogOption[] {
   );
 
   const labelForBuiltIn = useCallback(
-    (name: BuiltInThemePreference) => t(`settings.appearance.theme.options.${name}`),
+    (name: BuiltInThemeLabel) => t(`settings.appearance.theme.options.${name}`),
     [t],
   );
 

@@ -1,21 +1,21 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { SessionContextStore } from "./session-context-store.js";
-import {
-  createPersistedWorkspaceRecord,
-  FileBackedWorkspaceRegistry,
-} from "./workspace-registry.js";
+import { createPersistedWorkspaceRecord, type WorkspaceRegistry } from "./workspace-registry.js";
 import { parseStoredAgentRecord } from "./agent/agent-storage.js";
-import { createTestLogger } from "../test-utils/test-logger.js";
+import {
+  createTestWorkspaceRegistry,
+  openTestWorkspaceDatabase,
+} from "./test-utils/workspace-registry.js";
 import { createWorkspaceLabelService } from "./workspace-labels/index.js";
 import { writeJsonFileAtomic } from "./atomic-file.js";
 
 const timestamp = "2026-01-01T00:00:00.000Z";
 describe("session context", () => {
   let home: string;
-  let workspaces: FileBackedWorkspaceRegistry;
+  let workspaces: WorkspaceRegistry;
   let contexts: SessionContextStore;
   function store(
     resolveAutomaticProject: (directory: string) => Promise<string | null> = async () => null,
@@ -40,11 +40,8 @@ describe("session context", () => {
     });
   }
   beforeEach(async () => {
-    home = await mkdtemp(path.join(tmpdir(), "paseo-context-"));
-    workspaces = new FileBackedWorkspaceRegistry(
-      path.join(home, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    home = await createTempDir("paseo-context-", { cleanup: "manual" });
+    workspaces = createTestWorkspaceRegistry({ paseoHome: home });
     await workspaces.upsert({
       ...createPersistedWorkspaceRecord({
         workspaceId: "workspace",
@@ -62,7 +59,7 @@ describe("session context", () => {
     await contexts.initializeLegacy(["one", "two", "child"]);
   });
   afterEach(async () => {
-    await rm(home, { recursive: true, force: true });
+    await removeTempDir(home);
   });
 
   test("imports each visible root once; concurrent reads and replay preserve user edits", async () => {
@@ -402,7 +399,7 @@ describe("session context", () => {
 
 describe("session label crash recovery", () => {
   test("a prepared journal restores context before-images on restart", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-context-recovery-"));
+    const home = await createTempDir("paseo-context-recovery-", { cleanup: "manual" });
     try {
       const directory = path.join(home, "agent-contexts");
       const context = {
@@ -428,10 +425,7 @@ describe("session label crash recovery", () => {
         afterWorkspaces: [],
         beforeContexts: [context],
       });
-      const registry = new FileBackedWorkspaceRegistry(
-        path.join(home, "projects", "workspaces.json"),
-        createTestLogger(),
-      );
+      const registry = createTestWorkspaceRegistry({ paseoHome: home });
       const contexts = new SessionContextStore({
         directory,
         getAgent: async (id) =>
@@ -459,16 +453,16 @@ describe("session label crash recovery", () => {
         readFile(path.join(home, "projects", "workspace-labels.transaction.json")),
       ).rejects.toThrow();
     } finally {
-      await rm(home, { recursive: true, force: true });
+      await removeTempDir(home);
     }
   });
 });
 
 test("a lost committed-marker acknowledgement blocks contexts until restart without replaying stale values", async () => {
-  const home = await mkdtemp(path.join(tmpdir(), "paseo-context-committed-"));
+  const home = await createTempDir("paseo-context-committed-", { cleanup: "manual" });
+  const database = openTestWorkspaceDatabase();
   try {
-    const registryPath = path.join(home, "projects", "workspaces.json");
-    let registry = new FileBackedWorkspaceRegistry(registryPath, createTestLogger());
+    let registry = createTestWorkspaceRegistry({ paseoHome: home, database });
     await registry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "workspace",
@@ -528,7 +522,7 @@ test("a lost committed-marker acknowledgement blocks contexts until restart with
     await expect(contexts.mutate("one", { kind: "pin", pinned: true })).rejects.toThrow(
       "uncertain",
     );
-    registry = new FileBackedWorkspaceRegistry(registryPath, createTestLogger());
+    registry = createTestWorkspaceRegistry({ paseoHome: home, database });
     contexts = makeContexts();
     const recovered = createWorkspaceLabelService({
       paseoHome: home,
@@ -545,12 +539,13 @@ test("a lost committed-marker acknowledgement blocks contexts until restart with
     }).initialize();
     expect(await contexts.get("one")).toEqual(saved);
   } finally {
-    await rm(home, { recursive: true, force: true });
+    database.close();
+    await removeTempDir(home);
   }
 });
 
 test("a throwing observer cannot turn a durable context mutation into a failure", async () => {
-  const home = await mkdtemp(path.join(tmpdir(), "paseo-context-observer-"));
+  const home = await createTempDir("paseo-context-observer-", { cleanup: "manual" });
   try {
     const contexts = new SessionContextStore({
       directory: home,
@@ -575,6 +570,6 @@ test("a throwing observer cannot turn a durable context mutation into a failure"
     });
     expect((await contexts.get("one")).pinnedAt).toEqual(expect.any(String));
   } finally {
-    await rm(home, { recursive: true, force: true });
+    await removeTempDir(home);
   }
 });

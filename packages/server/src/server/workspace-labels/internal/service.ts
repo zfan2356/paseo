@@ -10,8 +10,13 @@ import {
   WorkspaceLabelSequence,
   type WorkspaceLabelChange,
   type WorkspaceLabelCursor,
+  type WorkspaceLabelSync,
 } from "./sequence.js";
-import type { PersistedWorkspaceRecord } from "../../workspace-registry.js";
+import type {
+  PersistedWorkspaceRecord,
+  WorkspaceLabelRecords,
+  WorkspaceLabelUpdate,
+} from "../../workspace-registry.js";
 
 interface AssignmentCommit {
   definition: WorkspaceLabelDefinition;
@@ -58,17 +63,15 @@ export class WorkspaceLabelService {
     await this.catalog.initialize();
   }
 
-  async list(
-    cursor?: WorkspaceLabelCursor,
-  ): Promise<ReturnType<WorkspaceLabelSequence["synchronize"]>> {
-    return this.exclusive(async () => this.sequence.synchronize(await this.catalog.list(), cursor));
+  async list(cursor?: WorkspaceLabelCursor): Promise<WorkspaceLabelSync> {
+    return this.exclusive(() => this.sequence.synchronize(() => this.catalog.list(), cursor));
   }
 
   async subscribe(input: {
     cursor?: WorkspaceLabelCursor;
     onChange: (change: WorkspaceLabelChange & { generation: string; seq: number }) => void;
   }): Promise<{
-    snapshot: ReturnType<WorkspaceLabelSequence["synchronize"]>;
+    snapshot: WorkspaceLabelSync;
     unsubscribe: () => void;
   }> {
     return this.exclusive(async () => {
@@ -76,8 +79,8 @@ export class WorkspaceLabelService {
         input.onChange({ ...entry.change, generation: entry.generation, seq: entry.seq }),
       );
       try {
-        const labels = await this.catalog.list();
-        return { snapshot: this.sequence.synchronize(labels, input.cursor), unsubscribe };
+        const snapshot = await this.sequence.synchronize(() => this.catalog.list(), input.cursor);
+        return { snapshot, unsubscribe };
       } catch (error) {
         unsubscribe();
         throw error;
@@ -138,7 +141,7 @@ export class WorkspaceLabelService {
           workspaceUpdates: workspaceChanged
             ? [
                 {
-                  ...workspace,
+                  workspaceId: workspace.workspaceId,
                   labels: workspaceLabels.length > 0 ? workspaceLabels : undefined,
                   updatedAt: new Date().toISOString(),
                 },
@@ -268,7 +271,7 @@ export class WorkspaceLabelService {
       return this.catalog.commit((catalog, workspaces) => ({
         labels: [...catalog],
         workspaceUpdates: [],
-        result: [...workspaces.values()].filter((workspace) => workspaceHasLabel(workspace, key))
+        result: workspaces.labeled().filter((workspace) => workspaceHasLabel(workspace, key))
           .length,
       }));
     });
@@ -339,12 +342,12 @@ function workspaceHasLabel(workspace: PersistedWorkspaceRecord, key: string): bo
 }
 
 function rewriteAssignments(
-  workspaces: ReadonlyMap<string, PersistedWorkspaceRecord>,
+  workspaces: WorkspaceLabelRecords,
   fromKey: string,
   to?: string,
-): PersistedWorkspaceRecord[] {
+): WorkspaceLabelUpdate[] {
   const now = new Date().toISOString();
-  return [...workspaces.values()].flatMap((workspace) => {
+  return workspaces.labeled().flatMap((workspace) => {
     const labels = workspace.labels ?? [];
     if (!labels.some((label) => workspaceLabelKey(label) === fromKey)) return [];
     const next = labels.flatMap((label) => {
@@ -353,7 +356,7 @@ function rewriteAssignments(
     });
     return [
       {
-        ...workspace,
+        workspaceId: workspace.workspaceId,
         labels: next.length > 0 ? next : undefined,
         updatedAt: now,
       },

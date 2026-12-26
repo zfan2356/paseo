@@ -9,6 +9,7 @@ import {
 import { useRouter, type Href } from "expo-router";
 import { useTranslation } from "react-i18next";
 import Code2 from "lucide-react-native/icons/code-xml";
+import type { WorkspaceTabLaunchDestination } from "@/workspace/screen-model";
 import Globe from "lucide-react-native/icons/globe";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
@@ -37,10 +38,6 @@ import {
 import { getBuiltInLaunchOrder, type BuiltInLaunchItemId } from "./internal/catalog";
 
 export type WorkspaceTabLaunchPurpose = "primary" | "supporting";
-
-export type WorkspaceTabLaunchDestination =
-  | { kind: "open"; paneId?: string }
-  | { kind: "replace"; tabId: string };
 
 export interface NewTabLauncher {
   showChanges: boolean;

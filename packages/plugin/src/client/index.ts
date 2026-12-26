@@ -45,6 +45,9 @@ export type {
   PluginSidebarContribution,
   PluginChatFooterItemProps,
   PluginChatFooterItemContribution,
+  PluginCodeBlockContext,
+  PluginCodeBlockRenderInput,
+  PluginCodeBlockRendererContribution,
   PluginTimelineTransformerContribution,
   PluginTimelineItemProps,
   PluginTimelineRendererContribution,
@@ -55,6 +58,9 @@ export type {
   PluginCommandCenterActionItem,
   PluginCommandCenterItemContribution,
   PluginClientSlashCommandContribution,
+  PluginMarkdownMatcherStyle,
+  PluginMarkdownMatcherPressContext,
+  PluginMarkdownMatcherContribution,
   SettingsState,
 } from "./contracts.js";
 export type {

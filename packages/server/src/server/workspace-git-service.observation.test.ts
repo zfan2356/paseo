@@ -228,6 +228,8 @@ function createService(
     fileObserver,
     deps: {
       subscribe: watcher.subscribe,
+      // No retry jitter, so recovery deadlines in these tests are exact.
+      random: () => 0,
       getCheckoutSnapshotFacts: vi.fn(async (cwd: string) => createCheckoutFacts(cwd)),
       getCheckoutRefDerivedState: vi.fn(async (_cwd, facts, current) => ({
         ...current,
@@ -1337,6 +1339,83 @@ describe("WorkspaceGitService checkout observation", () => {
       service.dispose();
     },
   );
+
+  test("a packed-refs remote update before the fetch snapshot is still routed when allRefs advances knownRefs", async () => {
+    const watcher = createWatcherHarness();
+    const secondFetchStarted = createDeferred<void>();
+    const releaseSecondFetch = createDeferred<void>();
+    const getCheckoutSnapshotFacts = vi.fn(async (cwd: string) => ({
+      ...createCheckoutFacts(cwd),
+      currentBranch: "feature",
+      remoteUrl: REMOTE_URL,
+      resolvedBaseRef: "main",
+      comparisonBaseRef: "origin/main",
+    }));
+    const getCheckoutRefDerivedState = vi.fn(async () => ({
+      aheadBehind: { ahead: 1, behind: 1 },
+      diffStat: null,
+      upstreamStatus: { state: "none" as const },
+    }));
+    let fetchCount = 0;
+    const runGitFetch = vi.fn(async (_cwd, observer) => {
+      fetchCount += 1;
+      if (fetchCount === 1) {
+        observer.onRefSnapshot("before");
+        observer.onRefSnapshot("after");
+        return {
+          changes: [],
+          nonRemoteRefsChanged: false,
+          remoteRefs: new Set(["origin/main"]),
+          allRefs: new Map([["refs/remotes/origin/main", "a".repeat(40)]]),
+          error: null,
+        };
+      }
+      secondFetchStarted.resolve();
+      await releaseSecondFetch.promise;
+      observer.onRefSnapshot("before");
+      observer.onRefSnapshot("after");
+      return {
+        changes: [],
+        nonRemoteRefsChanged: false,
+        remoteRefs: new Set(["origin/main"]),
+        allRefs: new Map([["refs/remotes/origin/main", "b".repeat(40)]]),
+        error: null,
+      };
+    });
+    const service = createService(watcher, {
+      getCheckoutSnapshotFacts,
+      getCheckoutRefDerivedState,
+      hasOriginRemote: vi.fn(async () => true),
+      runGitFetch,
+    });
+    const subscription = service.registerWorkspace({ cwd: REPO_CWD }, vi.fn());
+    await vi.waitFor(() => {
+      expect(runGitFetch).toHaveBeenCalledTimes(1);
+      expect(service.getMetrics().fetchInFlightCount).toBe(0);
+    });
+
+    // Advance into the next scheduled background fetch.
+    await vi.advanceTimersByTimeAsync(180_000);
+    await secondFetchStarted.promise;
+
+    // A concurrent packed-refs update lands before `onRefSnapshot("before")`.
+    watcher.records
+      .find((record) => record.directory === GIT_DIR)
+      ?.callback(null, [{ path: path.join(GIT_DIR, "packed-refs"), type: "update" }]);
+    releaseSecondFetch.resolve();
+
+    await vi.waitFor(() => {
+      expect(service.getMetrics().fetchInFlightCount).toBe(0);
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => {
+      expect(getCheckoutRefDerivedState).toHaveBeenCalledTimes(1);
+    });
+    expect(getCheckoutRefDerivedState.mock.calls[0]?.[3]).toEqual(new Set(["origin/main"]));
+
+    subscription.unsubscribe();
+    service.dispose();
+  });
 
   test("a post-snapshot delete overrides the fetch's moved-ref classification", async () => {
     const watcher = createWatcherHarness();
@@ -2518,6 +2597,7 @@ describe("WorkspaceGitService checkout observation", () => {
       worktrees[1],
       expect.anything(),
       expect.anything(),
+      expect.any(Object),
     );
 
     for (const subscription of subscriptions.slice(1)) {

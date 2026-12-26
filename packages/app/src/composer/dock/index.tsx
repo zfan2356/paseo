@@ -2,7 +2,6 @@ import { MATERIAL_SLOTS } from "@/fork/materials/slots";
 import { useComposerClearanceRef } from "@/fork/materials/floating-layout";
 export { ComposerDockBackground } from "./internal/background";
 export { ComposerFullscreenBody, ComposerFullscreenFooter } from "./internal/fullscreen";
-import { ScrollView } from "@/components/ui/scroll-view";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import {
   createContext,
@@ -35,15 +34,16 @@ export function ComposerDock({
   centered = false,
   fullscreen = false,
 }: ComposerDockProps) {
-  const [surfaceSize, setSurfaceSize] = useState<{ width: number; height: number }>();
+  // The fullscreen frame re-measures when the surface's width changes. Inline, nothing reads the
+  // width, and holding it would re-render the dock at every step of a sidebar resize, so `width`
+  // is null until the dock is fullscreen.
+  const [surfaceSize, setSurfaceSize] = useState<{ width: number | null; height: number }>();
   const surfaceRef = useRef<View>(null);
   const composerClearanceRef = useComposerClearanceRef(centered);
   const panelActive = useRetainedPanelActive();
-  const fullscreenFrame = useFullscreenSlotFrame(
-    fullscreen && panelActive,
-    surfaceRef,
-    surfaceSize,
-  );
+  const composerMaterial = fullscreen ? MATERIAL_SLOTS.solid : MATERIAL_SLOTS.dockComposer;
+  const followsWidth = fullscreen && panelActive;
+  const fullscreenFrame = useFullscreenSlotFrame(followsWidth, surfaceRef, surfaceSize);
   const constraint = useMemo(
     () =>
       surfaceSize?.height !== undefined
@@ -51,48 +51,45 @@ export function ComposerDock({
         : undefined,
     [surfaceSize?.height],
   );
-  const measureViewport = useCallback((event: import("react-native").LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    if (height > 0) setSurfaceSize({ width, height });
-  }, []);
-  const composerStyle = useMemo(
-    () =>
-      fullscreen
-        ? [styles.fullscreenComposer, fullscreenFrame]
-        : [centered ? styles.centeredComposer : styles.composer, constraint],
-    [centered, constraint, fullscreen, fullscreenFrame],
-  );
-  const body = centered ? (
-    <View ref={surfaceRef} style={styles.centered} onLayout={measureViewport}>
-      <View style={styles.form}>
-        <ScrollView style={styles.setup} keyboardShouldPersistTaps="handled">
-          {content}
-        </ScrollView>
-        <View style={composerStyle}>{composer}</View>
-        {overlay}
-      </View>
-    </View>
-  ) : (
-    <View
-      dataSet={MATERIAL_SLOTS.dock}
-      ref={surfaceRef}
-      style={styles.surface}
-      onLayout={measureViewport}
-    >
-      <View style={styles.content}>{content}</View>
-      <View
-        dataSet={fullscreen ? MATERIAL_SLOTS.solid : MATERIAL_SLOTS.dockComposer}
-        ref={composerClearanceRef}
-        style={composerStyle}
-      >
-        {composer}
-      </View>
-      {overlay}
-    </View>
+  const measureViewport = useCallback(
+    (event: import("react-native").LayoutChangeEvent) => {
+      const { width, height } = event.nativeEvent.layout;
+      if (height <= 0) return;
+      const followedWidth = followsWidth ? width : null;
+      setSurfaceSize((current) =>
+        current?.width === followedWidth && current.height === height
+          ? current
+          : { width: followedWidth, height },
+      );
+    },
+    [followsWidth],
   );
   return (
     <ViewportHeightContext.Provider value={surfaceSize?.height}>
-      {body}
+      <View
+        ref={surfaceRef}
+        style={centered ? styles.centered : styles.surface}
+        onLayout={measureViewport}
+      >
+        <View
+          dataSet={centered ? undefined : MATERIAL_SLOTS.dock}
+          style={centered ? styles.form : styles.surface}
+        >
+          <View style={centered ? styles.setup : styles.content}>{content}</View>
+          <View
+            ref={composerClearanceRef}
+            dataSet={centered ? undefined : composerMaterial}
+            style={
+              fullscreen
+                ? [styles.fullscreenComposer, fullscreenFrame]
+                : [centered ? styles.centeredComposer : styles.composer, constraint]
+            }
+          >
+            {composer}
+          </View>
+        </View>
+        {overlay}
+      </View>
     </ViewportHeightContext.Provider>
   );
 }

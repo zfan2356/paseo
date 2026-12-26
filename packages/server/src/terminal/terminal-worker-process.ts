@@ -562,14 +562,19 @@ function runWorker(argv: string[]): void {
         return;
       }
 
-      case "clearAttention": {
-        await manager.clearTerminalAttention(message.terminalId);
-        requester.send({ type: "response", requestId: message.requestId, ok: true });
+      case "setTitle": {
+        const renamed = await manager.setTerminalTitle(message.terminalId, message.title);
+        requester.send({
+          type: "response",
+          requestId: message.requestId,
+          ok: true,
+          result: renamed,
+        });
         return;
       }
 
-      case "setTitle": {
-        manager.setTerminalTitle(message.terminalId, message.title);
+      case "clearAttention": {
+        await manager.clearTerminalAttention(message.terminalId);
         requester.send({ type: "response", requestId: message.requestId, ok: true });
         return;
       }

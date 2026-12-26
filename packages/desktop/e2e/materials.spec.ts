@@ -171,7 +171,7 @@ test("material surfaces follow the App theme against the system appearance (darw
         transcript: '[data-testid="assistant-message"]',
         sidebar: `[data-testid="sidebar-workspace-row-${getServerId()}:${session.workspaceId}"]`,
         header: '[data-material="header"]',
-        composer: '[data-material="composer"] textarea',
+        composer: '[data-material="composer"] [role="textbox"]',
       };
       const measure = (targets: Record<string, string>) =>
         page.evaluate(

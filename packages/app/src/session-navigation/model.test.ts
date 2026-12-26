@@ -22,14 +22,35 @@ describe("session navigation", () => {
     expect(sessionDirectories({ ...context, agentId: "b" })).toEqual(sessionDirectories(context));
   });
   it("shows two roots in one workspace and a cross-workspace child, hiding helpers", () => {
+    const labels: Record<string, string> = {};
     const agents = new Map([
-      ["a", { id: "a", workspaceId: "w", parentAgentId: null }],
-      ["b", { id: "b", workspaceId: "w", parentAgentId: null }],
-      ["c", { id: "c", workspaceId: "w", parentAgentId: "a" }],
-      ["d", { id: "d", workspaceId: "other", parentAgentId: "a" }],
-      ["helper", { id: "helper", workspaceId: "w", parentAgentId: null, background: true }],
+      ["a", { serverId: "local", labels, id: "a", workspaceId: "w", parentAgentId: null }],
+      ["b", { serverId: "local", labels, id: "b", workspaceId: "w", parentAgentId: null }],
+      ["c", { serverId: "local", labels, id: "c", workspaceId: "w", parentAgentId: "a" }],
+      ["d", { serverId: "local", labels, id: "d", workspaceId: "other", parentAgentId: "a" }],
+      [
+        "remote",
+        {
+          serverId: "local",
+          labels: { "paseo.parent-agent-id": "a", "paseo.parent-server-id": "remote" },
+          id: "remote",
+          workspaceId: "w",
+          parentAgentId: "a",
+        },
+      ],
+      [
+        "helper",
+        {
+          serverId: "local",
+          labels,
+          id: "helper",
+          workspaceId: "w",
+          parentAgentId: null,
+          background: true,
+        },
+      ],
     ]);
-    expect(visibleSessionAgents(agents).map((a) => a.id)).toEqual(["a", "b", "d"]);
+    expect(visibleSessionAgents(agents).map((a) => a.id)).toEqual(["a", "b", "d", "remote"]);
   });
   it("groups worktrees using Git facts and preserves non-Git and unavailable paths", () => {
     expect(

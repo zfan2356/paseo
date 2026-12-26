@@ -9,7 +9,7 @@ interface Subscriber {
   send(request: EditorRequest): Promise<void>;
 }
 
-const filename = /^([a-f0-9-]{36})\.([a-zA-Z0-9]{10})$/;
+const filename = /^(trm_[a-f0-9]{16}|[a-f0-9-]{36})\.([a-zA-Z0-9]{10})$/;
 const maxAge = 60_000;
 
 // One watcher per owner. The last focused desktop for this PTY gets first

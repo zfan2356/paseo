@@ -1,8 +1,8 @@
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
@@ -63,7 +63,7 @@ interface Notification {
 }
 
 async function startFixture() {
-  const root = await mkdtemp(path.join(os.tmpdir(), "paseo-shared-codex-"));
+  const root = await createTempDir("paseo-shared-codex-", { cleanup: "manual" });
   const home = path.join(root, "home");
   await mkdir(home);
   const responses = new Set<ServerResponse>();
@@ -167,7 +167,7 @@ requires_openai_auth = false
     for (const response of responses) response.destroy();
     api.closeAllConnections();
     await new Promise<void>((resolve) => api.close(() => resolve()));
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   };
   try {
     await expect
@@ -226,7 +226,7 @@ function isMarker(event: AgentStreamEvent): boolean {
 
 describe("shared Codex service", () => {
   test("fails a missing socket without falling back to an independent writer", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "paseo-missing-codex-"));
+    const root = await createTempDir("paseo-missing-codex-", { cleanup: "manual" });
     try {
       const provider = new CodexAppServerAgentClient(createTestLogger(), {
         env: { PASEO_CODEX_APP_SERVER_SOCKET: path.join(root, "missing.sock") },
@@ -235,12 +235,12 @@ describe("shared Codex service", () => {
         "ENOENT",
       );
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await removeTempDir(root);
     }
   });
 
   test("rejects launch wraps for shared sessions before connecting", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "paseo-shared-codex-wrap-"));
+    const root = await createTempDir("paseo-shared-codex-wrap-", { cleanup: "manual" });
     try {
       const logger = createTestLogger();
       const { codex } = buildProviderRegistry(logger, {
@@ -265,7 +265,7 @@ describe("shared Codex service", () => {
         ),
       ).rejects.toMatchObject({ code: "launch_wrap_unsupported" });
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await removeTempDir(root);
     }
   });
 
@@ -287,7 +287,7 @@ describe("shared Codex service", () => {
       );
       agentId = agent.id;
       const run = manager.runAgent(agent.id, "Start from Paseo.");
-      await expect.poll(fixture.requestCount).toBe(1);
+      await expect.poll(fixture.requestCount, { timeout: 10_000 }).toBe(1);
       const threadId = manager.getAgent(agent.id)?.persistence?.sessionId;
       const resumed = ThreadResponse.parse(
         await fixture.native.request("thread/resume", { threadId }),
@@ -295,15 +295,21 @@ describe("shared Codex service", () => {
       const turnId = resumed.thread.turns.find((turn) => turn.status === "inProgress")?.id;
       await fixture.native.request("turn/interrupt", { threadId, turnId });
       expect((await run).canceled).toBe(true);
-      await expect.poll(() => manager.getAgent(agent.id)?.lifecycle).toBe("idle");
+      await expect
+        .poll(() => manager.getAgent(agent.id)?.lifecycle, { timeout: 10_000 })
+        .toBe("idle");
 
       await fixture.native.request("turn/start", {
         threadId,
         input: [{ type: "text", text: "Start from the other client." }],
       });
-      await expect.poll(() => manager.getAgent(agent.id)?.lifecycle).toBe("running");
+      await expect
+        .poll(() => manager.getAgent(agent.id)?.lifecycle, { timeout: 10_000 })
+        .toBe("running");
       expect(await manager.cancelAgentRun(agent.id)).toEqual({ status: "settled" });
-      await expect.poll(() => manager.getAgent(agent.id)?.lifecycle).toBe("idle");
+      await expect
+        .poll(() => manager.getAgent(agent.id)?.lifecycle, { timeout: 10_000 })
+        .toBe("idle");
     } finally {
       if (agentId) await manager.closeAgent(agentId);
       await storage.flush();

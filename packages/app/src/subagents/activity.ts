@@ -18,7 +18,10 @@ type ActivityAgent = Pick<
 
 export type ProviderSubagentActivity = ReadonlyMap<
   string,
-  Pick<ProviderSubagentDescriptorPayload, "parentAgentId" | "status">
+  ReadonlyMap<
+    string,
+    Pick<ProviderSubagentDescriptorPayload, "parentAgentId" | "status" | "archivedAt">
+  >
 >;
 
 export function subagentActivityKey(serverId: string, agentId: string): string {
@@ -73,11 +76,12 @@ export function deriveRunningSubagentCounts(
   for (const [key, session] of sessions) {
     if (session.running && session.parent) countForAncestors(session.parent, new Set([key]));
   }
-  for (const [key, child] of providerSubagents ?? []) {
-    if (child.status !== "running") continue;
-    // The provider store keys a child by host, owning Paseo session and provider subagent ID.
-    const serverId = key.split("\0", 1)[0];
-    countForAncestors(subagentActivityKey(serverId, child.parentAgentId), new Set());
+  for (const [prefix, children] of providerSubagents ?? []) {
+    const serverId = prefix.split("\0", 1)[0];
+    for (const child of children.values()) {
+      if (child.status !== "running" || child.archivedAt) continue;
+      countForAncestors(subagentActivityKey(serverId, child.parentAgentId), new Set());
+    }
   }
   return counts;
 }

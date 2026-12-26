@@ -4,16 +4,8 @@ import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
 import type { AgentPermissionRequest } from "@getpaseo/protocol/agent-types";
 import { useSessionStore } from "@/stores/session-store";
-import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
-import { isAgentArchiving, setAgentArchiving } from "@/hooks/use-archive-agent";
-import {
-  beginAgentUnarchive,
-  clearUnarchiveAgentPending,
-  isAgentUnarchiving,
-} from "@/stores/unarchive-agent-store";
-import { queryClient } from "@/data/query-client";
 import { createUserMessage } from "@/types/stream";
-import { AgentStoreProjection } from "@/runtime/directory-sync/internal/agent-store";
+import { AgentDirectoryReplica } from "@/runtime/directory-sync/agent-replica";
 
 function createAgentPayload(
   input: Partial<Omit<AgentSnapshotPayload, "labels">> & {
@@ -93,7 +85,7 @@ describe("message submission authority", () => {
     store.initializeSession(serverId, null as unknown as DaemonClient);
     const clientMessageId = beginPendingSubmission(serverId, agentId);
     const agent = createAgentPayload({ id: agentId, status: "running" });
-    new AgentStoreProjection(serverId).applyDelta({
+    new AgentDirectoryReplica(serverId, () => undefined).applyDelta({
       kind: "upsert",
       agent,
       project: createEntry(agent).project,
@@ -152,9 +144,10 @@ describe("replaceFetchedAgentDirectory", () => {
     store.initializeSession(serverId, null as unknown as DaemonClient);
     store.setInitializingAgents(serverId, new Map([["agent", true]]));
 
-    new AgentStoreProjection(serverId).replaceFetched([
-      createEntry(createAgentPayload({ id: "agent" })),
-    ]);
+    new AgentDirectoryReplica(serverId, () => undefined).commitSnapshot(
+      [createEntry(createAgentPayload({ id: "agent" }))],
+      [],
+    );
 
     expect(useSessionStore.getState().sessions[serverId]?.initializingAgents.get("agent")).toBe(
       true,
@@ -167,29 +160,53 @@ describe("replaceFetchedAgentDirectory", () => {
     const store = useSessionStore.getState();
     store.initializeSession(serverId, null as unknown as DaemonClient);
 
-    const projection = new AgentStoreProjection(serverId);
-    projection.replaceFetched([
-      createEntry(
-        createAgentPayload({
-          id: "child-1",
-          labels: { [PARENT_AGENT_ID_LABEL]: "parent-a" },
-        }),
-      ),
-    ]);
+    const replica = new AgentDirectoryReplica(serverId, () => undefined);
+    replica.commitSnapshot(
+      [
+        createEntry(
+          createAgentPayload({
+            id: "child-1",
+            labels: { [PARENT_AGENT_ID_LABEL]: "parent-a" },
+          }),
+        ),
+      ],
+      [],
+    );
 
-    projection.replaceFetched([
-      createEntry(
-        createAgentPayload({
-          id: "child-1",
-          labels: { [PARENT_AGENT_ID_LABEL]: "parent-b" },
-        }),
-      ),
-    ]);
+    replica.commitSnapshot(
+      [
+        createEntry(
+          createAgentPayload({
+            id: "child-1",
+            labels: { [PARENT_AGENT_ID_LABEL]: "parent-b" },
+          }),
+        ),
+      ],
+      [],
+    );
 
     expect(
       useSessionStore.getState().sessions[serverId]?.agents.get("child-1")?.parentAgentId,
     ).toBe("parent-b");
 
+    store.clearSession(serverId);
+  });
+
+  it("keeps an agent visible until an explicit archive is confirmed", () => {
+    const serverId = "server-explicit-archive";
+    const agentId = "pending-agent";
+    const store = useSessionStore.getState();
+    store.initializeSession(serverId, null as unknown as DaemonClient);
+    const replica = new AgentDirectoryReplica(serverId, () => undefined);
+    replica.acceptFetched(createEntry(createAgentPayload({ id: agentId })));
+    replica.setArchiveOverlay(agentId, { desired: "archived", optimisticProjection: false });
+    expect(
+      useSessionStore.getState().sessions[serverId]?.agents.get(agentId)?.archivedAt,
+    ).toBeNull();
+    replica.setArchiveOverlay(agentId, { desired: "archived", optimisticProjection: true });
+    expect(
+      useSessionStore.getState().sessions[serverId]?.agents.get(agentId)?.archivedAt,
+    ).toBeInstanceOf(Date);
     store.clearSession(serverId);
   });
 
@@ -200,12 +217,8 @@ describe("replaceFetchedAgentDirectory", () => {
       const agentId = "removed-agent";
       const store = useSessionStore.getState();
       store.initializeSession(serverId, null as unknown as DaemonClient);
-      const agent = {
-        ...normalizeAgentSnapshot(createAgentPayload({ id: agentId }), serverId),
-        projectPlacement: null,
-      };
-      store.setAgents(serverId, new Map([[agentId, agent]]));
-      store.setAgentDetails(serverId, new Map([[agentId, agent]]));
+      const replica = new AgentDirectoryReplica(serverId, () => undefined);
+      replica.acceptFetched(createEntry(createAgentPayload({ id: agentId })));
       store.setAgentTimelineCursor(
         serverId,
         new Map([[agentId, { epoch: "epoch", startSeq: 1, endSeq: 2 }]]),
@@ -233,11 +246,9 @@ describe("replaceFetchedAgentDirectory", () => {
           },
         },
       }));
-      setAgentArchiving({ queryClient, serverId, agentId, isArchiving: true });
 
-      const projection = new AgentStoreProjection(serverId);
-      if (kind === "directory") projection.applyDelta({ kind: "remove", agentId });
-      else projection.remove(agentId);
+      if (kind === "directory") replica.applyDelta({ kind: "remove", agentId });
+      else replica.remove(agentId);
 
       const session = useSessionStore.getState().sessions[serverId];
       expect({
@@ -255,7 +266,6 @@ describe("replaceFetchedAgentDirectory", () => {
         historyGeneration: session?.agentHistorySyncGeneration.has(agentId),
         authoritativeHistory: session?.agentAuthoritativeHistoryApplied.has(agentId),
         explorer: session?.fileExplorer.has(agentId),
-        archivePending: isAgentArchiving({ queryClient, serverId, agentId }),
       }).toEqual({
         agents: false,
         details: false,
@@ -271,7 +281,6 @@ describe("replaceFetchedAgentDirectory", () => {
         historyGeneration: kind === "directory",
         authoritativeHistory: kind === "directory",
         explorer: false,
-        archivePending: false,
       });
 
       store.clearSession(serverId);
@@ -286,7 +295,7 @@ describe("replaceFetchedAgentDirectory", () => {
     store.initializeSession(serverId, null as unknown as DaemonClient);
     store.setAgentLastActivity(agentId, new Date("2026-07-27T10:00:00.000Z"));
 
-    new AgentStoreProjection(serverId).remove(agentId);
+    new AgentDirectoryReplica(serverId, () => undefined).remove(agentId);
     vi.runAllTimers();
 
     expect(useSessionStore.getState().agentLastActivity.has(agentId)).toBe(false);
@@ -332,16 +341,15 @@ describe("replaceFetchedAgentDirectory", () => {
       lastUsage: { inputTokens: 10, outputTokens: 5 },
       pendingPermissions: [permission("current-permission")],
     });
-    const projection = new AgentStoreProjection(serverId);
-    projection.applyDelta({
+    const replica = new AgentDirectoryReplica(serverId, () => undefined);
+    replica.applyDelta({
       kind: "upsert",
       agent: current,
       project: createEntry(current).project,
     });
     store.flushAgentLastActivity();
-    setAgentArchiving({ queryClient, serverId, agentId, isArchiving: true });
 
-    projection.applyDelta({
+    replica.applyDelta({
       kind: "upsert",
       agent: {
         ...current,
@@ -366,7 +374,6 @@ describe("replaceFetchedAgentDirectory", () => {
       permissions: Array.from(state.sessions[serverId]?.pendingPermissions.values() ?? []).map(
         ({ request }) => request.id,
       ),
-      archivePending: isAgentArchiving({ queryClient, serverId, agentId }),
       activity: state.agentLastActivity.get(agentId)?.toISOString(),
     }).toEqual({
       title: "current",
@@ -374,7 +381,6 @@ describe("replaceFetchedAgentDirectory", () => {
       usage: { inputTokens: 20, outputTokens: 8 },
       workspaceId: "legacy-workspace",
       permissions: ["current-permission"],
-      archivePending: true,
       activity: "2026-07-12T11:00:00.000Z",
     });
 
@@ -390,27 +396,21 @@ describe("replaceFetchedAgentDirectory", () => {
       id: agentId,
       archivedAt: "2026-04-20T00:05:00.000Z",
     });
-    const archivedAgent = {
-      ...normalizeAgentSnapshot(archivedPayload, serverId),
-      projectPlacement: null,
-    };
-    store.setAgentDetails(serverId, new Map([[agentId, archivedAgent]]));
-    beginAgentUnarchive({ serverId, agentId });
 
-    const projection = new AgentStoreProjection(serverId);
-    projection.applyDelta({ kind: "remove", agentId });
+    const replica = new AgentDirectoryReplica(serverId, () => undefined);
+    replica.acceptFetched(createEntry(archivedPayload));
+    replica.applyDelta({ kind: "remove", agentId });
 
     expect(useSessionStore.getState().sessions[serverId]?.agentDetails.get(agentId)?.id).toBe(
       agentId,
     );
-    expect(isAgentUnarchiving({ serverId, agentId })).toBe(true);
 
     const activePayload = createAgentPayload({
       id: agentId,
       archivedAt: null,
       updatedAt: "2026-04-20T00:06:00.000Z",
     });
-    projection.applyDelta({
+    replica.applyDelta({
       kind: "upsert",
       agent: activePayload,
       project: createEntry(activePayload).project,
@@ -419,14 +419,12 @@ describe("replaceFetchedAgentDirectory", () => {
     const afterUnarchive = useSessionStore.getState().sessions[serverId];
     expect(afterUnarchive?.agents.get(agentId)?.archivedAt).toBeNull();
     expect(afterUnarchive?.agentDetails.has(agentId)).toBe(false);
-    expect(isAgentUnarchiving({ serverId, agentId })).toBe(false);
 
     // True entity deletion still removes archived agentDetails.
-    store.setAgentDetails(serverId, new Map([[agentId, archivedAgent]]));
-    projection.remove(agentId);
+    replica.acceptFetched(createEntry(archivedPayload));
+    replica.remove(agentId);
     expect(useSessionStore.getState().sessions[serverId]?.agentDetails.has(agentId)).toBe(false);
 
-    clearUnarchiveAgentPending({ serverId, agentId });
     store.clearSession(serverId);
   });
 });

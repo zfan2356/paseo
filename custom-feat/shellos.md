@@ -75,8 +75,9 @@ no native Kitty window or dependency on a GUI running on the host.
 The daemon requires a workspace owner for ordinary terminals. ShellOS uses a
 private background workspace under `~/.local/state/paseo-shellos` so a project
 switch or archive leaves these sessions alone. A creation receipt must match
-both the terminal ID and name inside that workspace. The
-[terminal worker](persistent-terminal-sessions.md) keeps PTYs alive through
+both the terminal ID and name inside that workspace. Receipts and `tode`
+requests accept both legacy UUIDs and `trm_` IDs so existing shells survive
+an upgrade. The [terminal worker](persistent-terminal-sessions.md) keeps PTYs alive through
 normal daemon restarts. Exiting the shell, killing the worker or rebooting the
 machine ends them. The desktop and browser store the split tree and active PTY
 IDs per host. The screen retains visible panes and two recent terminals to

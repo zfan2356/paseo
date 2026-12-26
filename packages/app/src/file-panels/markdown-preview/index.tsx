@@ -35,7 +35,7 @@ export function FileMarkdownPreview({
 }) {
   const isCompact = useIsCompactFormFactor();
   const previewId = useId();
-  const { openFileInWorkspace } = usePaneContext();
+  const { openFileInWorkspace } = usePaneContext().commands;
   const navigateLink = useStableEvent((href: string) => {
     const target = resolveMarkdownPreviewLink(href, filePath);
     if (target.kind === "external") return false;

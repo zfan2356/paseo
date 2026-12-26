@@ -22,6 +22,6 @@ export type BackgroundWorkSnapshot =
 export interface BackgroundWorkSourceRegistration {
   id: string;
   label: string;
-  fetch(context: PluginHandlerContext): Promise<BackgroundWorkSnapshot>;
-  stop?(entry: BackgroundWorkEntry, context: PluginHandlerContext): Promise<void>;
+  fetch(context: Pick<PluginHandlerContext, "paseo">): Promise<BackgroundWorkSnapshot>;
+  stop?(entry: BackgroundWorkEntry, context: Pick<PluginHandlerContext, "paseo">): Promise<void>;
 }

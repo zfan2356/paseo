@@ -1,7 +1,7 @@
 import type { TerminalViewProps } from "@getpaseo/plugin/client/ui";
 import { lazy, Suspense } from "react";
 import { useStableEvent } from "@/hooks/use-stable-event";
-import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
+import type { TerminalLocalFileLinkTarget } from "@/components/terminal-emulator-contract";
 import { FilePanelLoading } from "@/file-panels/loading";
 import { usePluginInstallationServerId } from "../installation-provider";
 
@@ -13,7 +13,7 @@ const loading = <FilePanelLoading />;
 
 export function TerminalView(props: TerminalViewProps) {
   const hostId = usePluginInstallationServerId();
-  const openFile = useStableEvent(({ location }: WorkspaceFileOpenRequest) =>
+  const openFile = useStableEvent((location: TerminalLocalFileLinkTarget) =>
     props.onOpenFile?.(location.path),
   );
   const openDirectory = useStableEvent(() => props.onOpenFile?.(props.cwd));
@@ -26,7 +26,7 @@ export function TerminalView(props: TerminalViewProps) {
         cwd={props.cwd}
         isWorkspaceFocused={props.active}
         isPaneFocused={props.active && props.focused}
-        onOpenWorkspaceFile={openFile}
+        onOpenPath={openFile}
         onOpenFileExplorer={openDirectory}
         embed={props}
       />

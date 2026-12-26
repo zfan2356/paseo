@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createHeadlessTerminal } from "../../terminal/headless-terminal.js";
+import xterm from "@xterm/headless";
+import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { expect, test } from "vitest";
 import { listTerminalWorkerRecords } from "../../terminal/terminal-worker-record.js";
 import { createDaemonTestContext, type DaemonTestContext } from "../test-utils/index.js";
@@ -22,7 +23,13 @@ async function waitForCondition(
 }
 
 async function subscribeTerminalReplay(ctx: DaemonTestContext, terminalId: string) {
-  const terminal = createHeadlessTerminal({ rows: 30, cols: 120, scrollback: 10000 });
+  const terminal = new xterm.Terminal({
+    rows: 30,
+    cols: 120,
+    scrollback: 10000,
+    allowProposedApi: true,
+  });
+  terminal.loadAddon(new UnicodeGraphemesAddon());
   let complete!: (text: string) => void;
   let fail!: (error: Error) => void;
   const replay = new Promise<string>((resolve, reject) => {
@@ -109,7 +116,7 @@ async function waitForCapturedText(
 }
 
 test("terminal stays alive and captures output across daemon restart", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "daemon-terminal-restart-"));
+  const root = createTempDirSync("daemon-terminal-restart-", { cleanup: "manual" });
   const cwd = path.join(root, "workspace");
   const paseoHomeRoot = path.join(root, "home");
   const staticDir = path.join(root, "static");
@@ -203,6 +210,6 @@ test("terminal stays alive and captures output across daemon restart", async () 
     }
     await ctx?.cleanup();
     expect(await listTerminalWorkerRecords(path.join(paseoHomeRoot, ".paseo"))).toEqual([]);
-    rmSync(root, { recursive: true, force: true });
+    removeTempDirSync(root);
   }
 }, 60_000);

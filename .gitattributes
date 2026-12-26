@@ -2,3 +2,4 @@
 patches/magpie/*.patch whitespace=-space-before-tab
 packages/app/gpui/package-lock.json linguist-generated
 packages/app/gpui/desktop/Cargo.lock linguist-generated
+packages/paseo-ghostty-terminal/crates/paseo-ghostty-vt/Cargo.lock linguist-generated

@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
-import { readFile, rm } from "node:fs/promises";
-import path from "node:path";
-import { z } from "zod";
-import { writeJsonFileAtomic } from "../atomic-file.js";
+import type { Logger } from "pino";
+import type { DaemonDatabase } from "../database/index.js";
+import { ReceiptLifecycle } from "../receipt-lifecycle.js";
+import { importLegacyReceipts } from "./legacy-import.js";
+import { type MessageReceipt, MessageReceiptsTable } from "./receipts-table.js";
 
-const ReceiptSchema = z.object({
-  fingerprint: z.string(),
-  state: z.enum(["pending", "completed"]),
-  agentId: z.string(),
-});
+export { messageReceiptsSchema } from "./receipts-table.js";
+
+const PRUNE_BATCH_SIZE = 5000;
 
 export type MessageReceiptStatus = "accepted" | "pending" | "absent";
 
@@ -45,10 +44,58 @@ export function fingerprintRequest(request: unknown): string {
   return digest(request);
 }
 
+export interface LegacyAgentCreation {
+  fingerprint: string;
+  agentId: string;
+  /** `pending` when the daemon stopped before it knew whether the agent was created. */
+  state: "pending" | "completed";
+}
+
+export interface MessageReceiptsOptions {
+  database: DaemonDatabase;
+  /** The JSON receipts of daemons from before `paseo.db`, imported once. */
+  legacyDirectory: string;
+  logger: Logger;
+}
+
 /** Owns message delivery receipts; creation is owned by CreationService. */
 export class MessageReceipts {
   private readonly pending = new Map<string, Promise<void>>();
-  constructor(private readonly directory: string) {}
+  private readonly table: MessageReceiptsTable;
+  private readonly lifecycle: ReceiptLifecycle;
+
+  constructor(options: MessageReceiptsOptions) {
+    const { database, legacyDirectory } = options;
+    const table = new MessageReceiptsTable(database);
+    const logger = options.logger.child({ module: "message-receipts" });
+    this.table = table;
+    this.lifecycle = new ReceiptLifecycle({
+      meta: table,
+      legacyDirectory,
+      logger,
+      pruneBatchSize: PRUNE_BATCH_SIZE,
+      prune: (beforeMs, limit) => table.pruneCompleted(beforeMs, limit),
+      importLegacy: (cutoffMs, signal) =>
+        importLegacyReceipts({ directory: legacyDirectory, table, cutoffMs, signal, logger }),
+    });
+  }
+
+  /** Imports older receipts now instead of on the first message. */
+  initialize(): Promise<void> {
+    return this.lifecycle.ready();
+  }
+
+  /** Stops pruning. Call before closing the database. */
+  close(): void {
+    this.lifecycle.close();
+  }
+
+  // COMPAT(agentRequestReceipts): added in v0.8.0, remove after 2027-03-11 once old creation receipts can expire.
+  /** The receipt of an agent created under `idempotencyKey` before creation had its own store. */
+  async findLegacyAgentCreation(idempotencyKey: string): Promise<LegacyAgentCreation | null> {
+    await this.lifecycle.ready();
+    return this.table.get(digest(["create", idempotencyKey]));
+  }
 
   send(input: SendMessageInput): Promise<void> {
     const key = receiptKey(input);
@@ -62,7 +109,7 @@ export class MessageReceipts {
   accept(input: AcceptMessageInput): Promise<void> {
     const key = receiptKey(input);
     return this.exclusive(key, async () => {
-      if (!(await this.isDelivered(key, input))) await input.admit();
+      if (!this.isDelivered(key, input)) await input.admit();
     });
   }
 
@@ -71,20 +118,21 @@ export class MessageReceipts {
     const { agentId, fingerprint } = input;
     const key = receiptKey(input);
     return this.exclusive(key, async () => {
-      const file = this.file(key);
-      const existing = await readReceipt(file);
+      const existing = this.table.get(key);
       if (existing) {
         this.assertIdentity(existing, input);
         if (existing.state === "completed") return;
       }
-      await writeJsonFileAtomic(file, { fingerprint, agentId, state: "completed" });
+      this.table.save(key, { fingerprint, agentId, state: "completed" });
     });
   }
 
   /** One operation per message at a time. */
   private exclusive(key: string, action: () => Promise<void>): Promise<void> {
     const previous = this.pending.get(key);
-    const result = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(action);
+    const result = (previous ? previous.catch(() => undefined) : Promise.resolve())
+      .then(() => this.lifecycle.ready())
+      .then(action);
     this.pending.set(key, result);
     void result
       .finally(() => {
@@ -104,8 +152,9 @@ export class MessageReceipts {
    * that the request never ran, and callers must not replay on it alone.
    */
   async lookup(agentId: string, messageId: string): Promise<MessageReceiptStatus> {
+    await this.lifecycle.ready();
     const key = receiptKey({ agentId, messageId });
-    const existing = await readReceipt(this.file(key));
+    const existing = this.table.get(key);
     if (!existing) {
       // A send for this identity may still be preparing, before its receipt is
       // written. Report the delivery as unresolved rather than absent.
@@ -117,12 +166,8 @@ export class MessageReceipts {
     return existing.state === "completed" ? "accepted" : "pending";
   }
 
-  private file(key: string): string {
-    return path.join(this.directory, `${key}.json`);
-  }
-
   private assertIdentity(
-    existing: z.infer<typeof ReceiptSchema>,
+    existing: MessageReceipt,
     identity: { agentId: string; fingerprint: string },
     legacyRequest?: unknown,
   ): void {
@@ -137,12 +182,12 @@ export class MessageReceipts {
     }
   }
 
-  private async isDelivered(
+  private isDelivered(
     key: string,
     input: MessageRequestIdentity,
     fingerprint = digest(input.request),
-  ): Promise<boolean> {
-    const existing = await readReceipt(this.file(key));
+  ): boolean {
+    const existing = this.table.get(key);
     if (!existing) return false;
     this.assertIdentity(existing, { agentId: input.agentId, fingerprint }, input.legacyRequest);
     if (existing.state === "completed") return true;
@@ -151,39 +196,28 @@ export class MessageReceipts {
   }
 
   private async sendOnce(key: string, input: SendMessageInput): Promise<void> {
-    const file = this.file(key);
     const fingerprint = digest(input.request);
-    if (await this.isDelivered(key, input, fingerprint)) return;
+    if (this.isDelivered(key, input, fingerprint)) return;
     const receipt = { fingerprint, agentId: input.agentId };
-    let pending: Promise<void> | null = null;
+    let pending = false;
     let outcome: "queued" | void;
     try {
-      outcome = await input.send(() => {
-        pending ??= writeJsonFileAtomic(file, { ...receipt, state: "pending" });
-        return pending;
+      outcome = await input.send(async () => {
+        if (pending) return;
+        this.table.save(key, { ...receipt, state: "pending" });
+        pending = true;
       });
     } catch (error) {
-      if (pending && input.isProvenNoEffect?.(error)) await rm(file, { force: true });
+      if (pending && input.isProvenNoEffect?.(error)) this.table.removePending(key, receipt);
       throw error;
     }
-    if (outcome !== "queued") {
-      await writeJsonFileAtomic(file, { ...receipt, state: "completed" });
-    }
+    if (outcome !== "queued") this.table.save(key, { ...receipt, state: "completed" });
   }
 }
 
 // Preserve the existing on-disk identity and shape across daemon upgrades.
 function receiptKey(input: { agentId: string; messageId: string }): string {
   return digest(["send", input.agentId, input.messageId]);
-}
-
-async function readReceipt(file: string): Promise<z.infer<typeof ReceiptSchema> | null> {
-  try {
-    return ReceiptSchema.parse(JSON.parse(await readFile(file, "utf8")));
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 function digest(value: unknown): string {

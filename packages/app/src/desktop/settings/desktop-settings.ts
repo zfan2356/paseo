@@ -9,9 +9,9 @@ import {
 import type { ReleaseChannel } from "@/hooks/use-settings";
 import { i18n } from "@/i18n/i18next";
 
+import { MenuBarQuotaPreferenceSchema } from "../../../../desktop/src/features/menu-bar/quota-schema";
 import {
   DEFAULT_MENU_BAR_QUOTA,
-  MenuBarQuotaPreferenceSchema,
   type MenuBarQuotaPreference,
 } from "../../../../desktop/src/features/menu-bar/quota-preference";
 

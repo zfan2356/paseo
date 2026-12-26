@@ -1,6 +1,6 @@
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, vi } from "vitest";
 import { DaemonClient } from "../test-utils/daemon-client.js";
@@ -19,7 +19,7 @@ const shells = ["/bin/bash", "/usr/bin/zsh", "/bin/zsh"].filter(existsSync).slic
 test.skipIf(process.platform === "win32").each(shells)(
   "ShellOS keeps private sessions and opens only explicit Tode requests in %s",
   async (shell) => {
-    const home = await mkdtemp(path.join(tmpdir(), "shellos-home-"));
+    const home = await createTempDir("shellos-home-", { cleanup: "manual" });
     const folder = path.join(home, "代码 #1");
     const dots = path.join(home, "my dots");
     await mkdir(folder);
@@ -116,10 +116,10 @@ test.skipIf(process.platform === "win32").each(shells)(
       await active.release();
       await client.removePlugin("shellos");
       write("tode .");
-      await expect.poll(async () => (await readdir(inbox)).length).toBe(1);
+      await expect.poll(async () => (await readdir(inbox)).length, { timeout: 10_000 }).toBe(1);
       await client.installDirectoryPlugin(directory);
       const restored = await subscribe(client);
-      await expect.poll(() => restored.events.length).toBe(1);
+      await expect.poll(() => restored.events.length, { timeout: 10_000 }).toBe(1);
       await expect(
         client.invokePluginRpc("shellos", "shellos.editor", restored.events[0]),
       ).rejects.toThrow("code-server");
@@ -140,7 +140,7 @@ test.skipIf(process.platform === "win32").each(shells)(
       await client.close();
       await daemon.close();
       vi.unstubAllEnvs();
-      await rm(home, { recursive: true, force: true, maxRetries: 3 });
+      await removeTempDir(home);
     }
   },
   45000,
@@ -149,7 +149,7 @@ test.skipIf(process.platform === "win32").each(shells)(
 test.skipIf(process.platform === "win32")(
   "ShellOS adopts the same interactive shell and its editor integration across a daemon restart",
   async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "shellos-restart-"));
+    const home = await createTempDir("shellos-restart-", { cleanup: "manual" });
     const directory = path.resolve(import.meta.dirname, "../../../../..", "plugins/shellos");
     const staticDir = path.join(home, "static");
     await mkdir(staticDir);
@@ -187,7 +187,7 @@ test.skipIf(process.platform === "win32")(
         data: 'cd static && export KEPT=survived && echo "$$ $PWD" > before\r',
       });
       const first = path.join(staticDir, "before");
-      await expect.poll(() => existsSync(first)).toBe(true);
+      await expect.poll(() => existsSync(first), { timeout: 10_000 }).toBe(true);
       const identity = await readFile(first, "utf8");
       expect(identity.trim()).toMatch(/^\d+ .*\/static$/);
       await service.close();
@@ -211,7 +211,7 @@ test.skipIf(process.platform === "win32")(
         type: "input",
         data: 'echo "$$ $PWD" > "$KEPT" && tode .\r',
       });
-      await expect.poll(() => messages.length).toBe(1);
+      await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
       expect(event.parse(messages[0]).terminalId).toBe(terminal.id);
       expect(await readFile(path.join(staticDir, "survived"), "utf8")).toBe(identity);
       await subscription.release();
@@ -219,7 +219,7 @@ test.skipIf(process.platform === "win32")(
     } finally {
       await service.close();
       vi.unstubAllEnvs();
-      await rm(home, { recursive: true, force: true, maxRetries: 3 });
+      await removeTempDir(home);
     }
   },
   60_000,

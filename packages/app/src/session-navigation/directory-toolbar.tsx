@@ -12,7 +12,7 @@ import { useShallow } from "zustand/shallow";
 import { useSessionStore } from "@/stores/session-store";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { usePaneContext } from "@/panels/pane-context";
+import { usePaneContext, usePaneTarget } from "@/panels/pane-context";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -39,7 +39,8 @@ const WORKTREE_ICON = <ThemedGitBranch size={16} uniProps={mutedColorMapping} />
 const REMOVE_ICON = <ThemedUnlink size={16} uniProps={mutedColorMapping} />;
 
 export function useSessionDirectoryTarget() {
-  const { workspace, target } = usePaneContext();
+  const { workspace } = usePaneContext();
+  const target = usePaneTarget();
   const { serverId, workspaceId } = workspace;
   const { t } = useTranslation();
   const scope = directoryTargetScope(target);
@@ -128,7 +129,8 @@ export function SessionDirectoryToolbar({
   /** The diff pane passes the checkout it reads; the directory menu names it. */
   checkoutRoot?: string;
 }) {
-  const { target, retargetCurrentTab } = usePaneContext();
+  const { retargetCurrentTab } = usePaneContext().commands;
+  const target = usePaneTarget();
   const { agent, context, client, directory, serverId, connected, permissions } = selection;
   const [binding, setBinding] = useState(false);
   const [worktree, setWorktree] = useState(false);

@@ -1,3 +1,4 @@
+import { parentPrefix, providerSubagentKey } from "@/subagents/provider-index";
 import { describe, expect, it } from "vitest";
 import { deriveMenuBarSnapshot, type MenuBarAgent, type MenuBarHost } from "./status";
 import { MenuBarSnapshotSchema } from "../../../../desktop/src/features/menu-bar/state";
@@ -196,11 +197,12 @@ describe("main-session task board", () => {
       pendingPermissionCount: 1,
       labels: { "paseo.parent-agent-id": parent.id },
     });
-    const nativeKey = ["local", parent.id, "provider-child"].join("\0");
+    const prefix = parentPrefix("local", parent.id);
+    const nativeKey = providerSubagentKey("local", parent.id, "provider-child");
     const snapshot = deriveMenuBarSnapshot(
       [parent, waiting],
       [host],
-      new Map([[nativeKey, { parentAgentId: parent.id, status: "running" }]]),
+      new Map([[prefix, new Map([[nativeKey, { parentAgentId: parent.id, status: "running" }]])]]),
     );
     expect(snapshot).toMatchObject({
       running: 1,
@@ -213,7 +215,9 @@ describe("main-session task board", () => {
     const settled = deriveMenuBarSnapshot(
       [parent, waiting],
       [host],
-      new Map([[nativeKey, { parentAgentId: parent.id, status: "completed" }]]),
+      new Map([
+        [prefix, new Map([[nativeKey, { parentAgentId: parent.id, status: "completed" }]])],
+      ]),
     );
     expect(settled.running).toBe(1);
     expect(settled.tasks[0]).not.toHaveProperty("runningSubagents");

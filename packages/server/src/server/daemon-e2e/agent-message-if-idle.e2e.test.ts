@@ -1,11 +1,14 @@
+import { removeTempDir, createTempDir } from "../../test-utils/temp-dir.js";
 import assert from "node:assert/strict";
 import { runPaseoCli } from "../../../../cli/tests/helpers/test-daemon.js";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 
+import { createTestLogger } from "../../test-utils/test-logger.js";
+import { openDaemonDatabase } from "../database/index.js";
+import { messageReceiptsSchema } from "../message-receipts/index.js";
 import type { AgentPromptInput } from "../agent/agent-sdk-types.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
@@ -24,11 +27,7 @@ interface Harness {
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(
-    roots
-      .splice(0)
-      .map((root) => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })),
-  );
+  await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
 });
 
 function promptText(prompt: AgentPromptInput): string {
@@ -37,9 +36,10 @@ function promptText(prompt: AgentPromptInput): string {
 }
 
 async function makeRoot(): Promise<{ root: string; cwd: string }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "paseo-if-idle-"));
+  const root = await createTempDir("paseo-if-idle-", { cleanup: "manual" });
   roots.push(root);
-  const cwd = await mkdtemp(path.join(root, "cwd-"));
+  const cwd = path.join(root, "cwd");
+  await mkdir(cwd);
   return { root, cwd };
 }
 
@@ -278,12 +278,21 @@ test("a receipt left pending by a crash stays outcome_unknown instead of replayi
     await first.close();
   }
 
-  const receiptDirectory = path.join(root, ".paseo", "agent-requests");
-  const [receiptFile] = await readdir(receiptDirectory);
-  const receiptPath = path.join(receiptDirectory, receiptFile);
-  const receipt = JSON.parse(await readFile(receiptPath, "utf8")) as { state: string };
-  expect(receipt.state).toBe("completed");
-  await writeFile(receiptPath, JSON.stringify({ ...receipt, state: "pending" }), "utf8");
+  const db = openDaemonDatabase({
+    path: path.join(root, ".paseo", "paseo.db"),
+    modules: [messageReceiptsSchema],
+    logger: createTestLogger(),
+  });
+  try {
+    db.write((sql) => {
+      expect(sql.get("SELECT state FROM message_receipts WHERE agent_id = ?", agentId)).toEqual({
+        state: "completed",
+      });
+      sql.run("UPDATE message_receipts SET state = 'pending' WHERE agent_id = ?", agentId);
+    });
+  } finally {
+    db.close();
+  }
 
   const second = await startHarness(root, cwd);
   try {

@@ -11,7 +11,8 @@ import { EditorRequests } from "./requests.js";
 
 type Api = PluginHandlerContext["paseo"];
 const ownerKey = "shellos.terminalHost";
-const receipts = z.array(z.tuple([z.string().uuid(), z.string()]));
+const terminalIdSchema = z.union([z.string().uuid(), z.string().regex(/^trm_[0-9a-f]{16}$/)]);
+const receipts = z.array(z.tuple([terminalIdSchema, z.string()]));
 
 interface Owner {
   id: string;

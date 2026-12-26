@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { removeTempDir, createTempDir } from "../test-utils/temp-dir.js";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
@@ -13,13 +13,11 @@ import {
 const cleanupRoots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(
-    cleanupRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-  );
+  await Promise.all(cleanupRoots.splice(0).map((root) => removeTempDir(root)));
 });
 
 async function createFixture() {
-  const root = await mkdtemp(join(tmpdir(), "cursor-conversation-store-"));
+  const root = await createTempDir("cursor-conversation-store-", { cleanup: "manual" });
   cleanupRoots.push(root);
   const cwd = join(root, "workspace");
   const configDir = join(root, "cursor-config");

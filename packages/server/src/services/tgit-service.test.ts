@@ -181,6 +181,7 @@ describe("TGit v3 adapter", () => {
     const target = await fake.service.getPullRequestCheckoutTarget(mrOptions);
     expect(target).toMatchObject({
       isCrossRepository: true,
+      headTrust: { trusted: false, headRepository: "contributor/repo" },
       headOwnerLogin: "contributor",
       headRepositorySshUrl: "git@git.woa.com:contributor/repo.git",
       checkoutRefs: [

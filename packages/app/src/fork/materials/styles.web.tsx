@@ -52,11 +52,13 @@ function skeletonCss(root: string, scheme: Theme["colorScheme"], surfaceSidebar:
       border-radius: ${panel.radius}px 0 0 ${panel.radius}px;
       border-left: ${panel.border[scheme]}; box-shadow: ${panel.shadow[scheme]};
     }
-    /* The sidebar's resize handle (its last child, a lone focusable strip) straddles the sidebar
-       edge; centre it on the gap. The sidebar's ancestors stop clipping it, and the panel's wrappers
-       let pointers through the gap so it stays hittable under them; the panel itself still takes
-       pointers. */
-    ${pinned} [data-material="sidebar"] > :last-child > [tabindex]:only-child { transform: translateX(${panel.inset / 2}px); }
+    /* Edge handles start inside the dock. Move each strip by half its own width and half
+       the panel gap, including the narrower strip beside a scrollbar. */
+    ${pinned} [data-material="sidebar"] ~ * > [role="separator"][aria-orientation="vertical"],
+    ${pinned} [data-material="sidebar"] ~ [role="separator"][aria-orientation="vertical"] {
+      transform: translateX(calc(50% + ${panel.inset / 2}px));
+    }
+    ${root} [data-material="dock-divider"] { background: transparent !important; }
     ${pinned} div:has([data-material="sidebar"]):not(:has([data-material="panel-frame"])) { overflow: visible; }
     ${pinned} div:has([data-material="panel-frame"]):not(:has([data-material="sidebar"])),
     ${pinned} [data-material="panel-frame"] { pointer-events: none; }
@@ -96,10 +98,10 @@ function explorerCss(root: string, scheme: Scheme): string {
     ${open} ${explorer} { --colors-surface-sidebar: transparent; }
     ${open} ${explorer} div:has(${separator}) { background: transparent !important; overflow: visible; }
     ${open} ${explorer} [data-material="header"] { background: transparent !important; backdrop-filter: none; }
-    ${open} ${explorer} :has(> ${separator}) {
-      background: transparent !important; transform: translateX(-${panel.inset / 2}px);
+    ${open} ${explorer} [data-material="dock-divider"] ~ * > ${separator},
+    ${open} ${explorer} [data-material="dock-divider"] ~ ${separator} {
+      transform: translateX(calc(-50% - ${panel.inset / 2}px));
     }
-    ${open} ${explorer} ${separator} { transform: translateX(-50%); }
   `;
 }
 
@@ -212,7 +214,7 @@ function MaterialStyles({
         ${root} [data-material="header"] ${ICON}, ${root} [data-material="menu"] ${ICON},
         ${root} [data-material="banner"] ${ICON} { width: ${t.icon.size}px; height: ${t.icon.size}px; }
         ${root} [data-material="composer"] ${ICON} { width: ${t.icon.action}px; height: ${t.icon.action}px; }
-        ${root} [data-material="chrome"] div, ${root} [data-material="menu"] div, ${root} [data-material="banner"] div, ${root} [data-material="composer"] textarea, ${root} [data-material="dialog"] div {
+        ${root} [data-material="chrome"] div, ${root} [data-material="menu"] div, ${root} [data-material="banner"] div, ${root} [data-material="composer"] [role="textbox"], ${root} [data-material="dialog"] div {
           font-family: ${t.font};
         }
         @media (prefers-reduced-transparency: no-preference) {

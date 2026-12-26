@@ -75,6 +75,9 @@ vi.mock("@xterm/xterm", () => ({
       return { dispose: () => undefined };
     }
     open(): void {}
+    onSelectionChange(): { dispose: () => void } {
+      return { dispose: () => undefined };
+    }
     onData(): { dispose: () => void } {
       return { dispose: () => undefined };
     }
@@ -715,6 +718,18 @@ describe("terminal-emulator-runtime clipboard shortcuts", () => {
     } as unknown as KeyboardEvent;
     return { event, preventDefault };
   }
+
+  it("copies only a nonempty selection through the pane clipboard writer", async () => {
+    const runtime = new TerminalEmulatorRuntime({ isMac: false });
+    const clipboard = createClipboard(true);
+    let selection = "selected text";
+    Object.assign(runtime, { terminal: { getSelection: () => selection } });
+    expect(await runtime.copySelection(clipboard)).toBe(selection);
+    expect(clipboard.writeText).toHaveBeenCalledWith(selection);
+    selection = "";
+    expect(await runtime.copySelection(clipboard)).toBe("");
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
+  });
 
   it("leaves Ctrl+C with a selection to the native copy event without the Clipboard API", () => {
     const clipboard = createClipboard(false);

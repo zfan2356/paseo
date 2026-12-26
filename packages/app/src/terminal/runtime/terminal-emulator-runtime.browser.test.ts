@@ -1042,19 +1042,27 @@ describe("incremental replay lifecycle", () => {
 
   it("suppresses generated replies until queued replay chunks commit after end", async () => {
     const mounted = createTerminalHost({ width: 720, height: 360 });
+    // The fork disables image-addon size replies. Use a parser callback to emit a real
+    // xterm input event at the point each queued write is consumed.
+    const terminal = window.__paseoTerminal;
+    if (!terminal) throw new Error("Terminal not mounted");
+    const probe = terminal.parser.registerOscHandler(777, (text) => {
+      terminal.input(text);
+      return true;
+    });
     mounted.runtime.replay({ type: "begin" });
-    mounted.runtime.replay({ type: "data", data: terminalOutput("\x1b[18t") });
-    mounted.runtime.replay({ type: "data", data: terminalOutput("\x1b[18t") });
+    mounted.runtime.replay({ type: "data", data: terminalOutput("\x1b]777;first\x07") });
+    mounted.runtime.replay({ type: "data", data: terminalOutput("\x1b]777;second\x07") });
     mounted.runtime.replay({ type: "end" });
     await new Promise<void>((resolve) =>
       mounted.runtime.write({ data: terminalOutput("committed"), onCommitted: resolve }),
     );
     expect(mounted.inputs).toEqual([]);
     await new Promise<void>((resolve) =>
-      mounted.runtime.write({ data: terminalOutput("\x1b[18t"), onCommitted: resolve }),
+      mounted.runtime.write({ data: terminalOutput("\x1b]777;live\x07"), onCommitted: resolve }),
     );
-    expect(mounted.inputs).toHaveLength(1);
-    expect(mounted.inputs[0]?.startsWith("\x1b[8;")).toBe(true);
+    expect(mounted.inputs).toEqual(["live"]);
+    probe.dispose();
   });
 
   it("keeps what the user types, but not pastes, while a replay is still parsing", async () => {
