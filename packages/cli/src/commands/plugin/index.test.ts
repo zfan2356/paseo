@@ -171,8 +171,8 @@ it("dispatches stdin input over the real SDK from a CLI process and closes the c
       entry,
       "plugin",
       "rpc",
-      "paseo-multica",
-      "session.connect",
+      "example-plugin",
+      "example.lookup",
       "--host",
       `127.0.0.1:${address.port}`,
       "--input-json",
@@ -205,8 +205,8 @@ it("dispatches stdin input over the real SDK from a CLI process and closes the c
     expect(JSON.parse(stdout)).toEqual({ state: "connected", sessionId: "current-session" });
     expect(requests).toEqual([
       {
-        pluginId: "paseo-multica",
-        method: "session.connect",
+        pluginId: "example-plugin",
+        method: "example.lookup",
         input: { agentId: "current-session" },
       },
     ]);
@@ -244,12 +244,12 @@ describe("plugin RPC commands", () => {
 
   it("invokes the exact RPC and returns its raw JSON output, then closes", async () => {
     const result = await runPluginRpcCommand(
-      "paseo-multica",
-      "session.connect",
+      "example-plugin",
+      "example.lookup",
       { daemonTarget, inputJson: '{"agentId":"current-session"}' },
       createPluginCommand(),
     );
-    expect(invokePluginRpc).toHaveBeenCalledWith("paseo-multica", "session.connect", {
+    expect(invokePluginRpc).toHaveBeenCalledWith("example-plugin", "example.lookup", {
       agentId: "current-session",
     });
     expect(JSON.parse(render(result, { format: "json" }))).toEqual({

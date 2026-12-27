@@ -4,7 +4,7 @@ import {
   StructuredAgentResponseError,
 } from "@getpaseo/server/agent-response";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
-import { isAutomaticTaskInvocation, resolveCallerAgentId } from "../../utils/caller-agent.js";
+import { resolveCallerAgentId } from "../../utils/caller-agent.js";
 import { connectToDaemon } from "../../utils/client.js";
 import type {
   CommandOptions,
@@ -551,7 +551,7 @@ export async function resolveExistingRunWorkspace(
 
 // Workspace policy for `paseo run`. Precedence:
 //   1. --workspace <id>            -> run in that existing workspace
-//   2. --new-workspace or managed  -> create a separate workspace, select project on the host
+//   2. --new-workspace             -> create a separate workspace, select project on the host
 //   3. caller agent                -> daemon resolves the caller's workspace
 //   4. $PASEO_WORKSPACE_ID         -> exported by workspace terminals
 //   5. bare run                    -> mint a new local-backed workspace for cwd
@@ -562,19 +562,17 @@ async function resolveRunWorkspace(
   callerAgentId: string | undefined,
 ): Promise<RunWorkspace> {
   const newWorkspace = resolveNewWorkspaceKind(options);
-  const automatic = isAutomaticTaskInvocation();
-  const separateWorkspace = Boolean(newWorkspace) || automatic;
   const explicit = newWorkspace ? undefined : options.workspace?.trim();
   if (explicit) {
     console.error(`Using workspace ${explicit}`);
     return resolveExistingRunWorkspace(client, explicit);
   }
 
-  if (!separateWorkspace && callerAgentId) {
+  if (!newWorkspace && callerAgentId) {
     return { cwd };
   }
 
-  const ambientWorkspaceId = separateWorkspace ? undefined : process.env.PASEO_WORKSPACE_ID?.trim();
+  const ambientWorkspaceId = newWorkspace ? undefined : process.env.PASEO_WORKSPACE_ID?.trim();
   if (ambientWorkspaceId) {
     console.error(`Using workspace ${ambientWorkspaceId}`);
     return resolveExistingRunWorkspace(client, ambientWorkspaceId);
@@ -585,7 +583,6 @@ async function resolveRunWorkspace(
   const source = buildRunWorkspaceSource(options, cwd);
   const result = await client.createWorkspace({
     source,
-    ...(automatic ? { automatic: true } : {}),
     ...(callerAgentId ? { callerAgentId } : {}),
   });
 

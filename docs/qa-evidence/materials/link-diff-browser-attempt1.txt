@@ -22,7 +22,7 @@ Running 3 tests using 1 worker
 (node:564900) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:564900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 44151, home: /tmp/multica-task-651367201/paseo-e2e-worker-0-RzpGMX
+[e2e] Worker 0 daemon started on port 44151, home: <temporary-directory>/paseo-e2e-worker-0-RzpGMX
 [metro] Web Bundled 313ms packages/app/index.ts (1 module)
 [metro] Web Bundled 59ms packages/app/src/attachments/web/indexeddb-attachment-store.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
@@ -136,7 +136,7 @@ Running 3 tests using 1 worker
 (node:589440) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:589440) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 1 daemon started on port 41085, home: /tmp/multica-task-651367201/paseo-e2e-worker-1-0JkEAs
+[e2e] Worker 1 daemon started on port 41085, home: <temporary-directory>/paseo-e2e-worker-1-0JkEAs
 Switched to a new branch 'feature'
 [metro] Web Bundled 261ms packages/app/index.ts (1 module)
 [metro] Web Bundled 5ms packages/app/src/attachments/web/indexeddb-attachment-store.ts (1 module)
@@ -203,7 +203,7 @@ Switched to a new branch 'feature'
       22 |       await expect(page.getByTestId("session-menu-link-change-request")).toBeVisible();
       23 |       await page.screenshot({ path: info.outputPath(`link-menu-${width}.png`) });
       24 |       await page.getByTestId("session-menu-link-change-request").click();
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app/e2e/browser/agent-change-requests.spec.ts:21:53
+        at <workspace>/work-408-4546b7162005/worktree/packages/app/e2e/browser/agent-change-requests.spec.ts:21:53
 
     [31mTest timeout of 60000ms exceeded.[39m
 
@@ -231,8 +231,8 @@ Switched to a new branch 'feature'
   2 passed (4.1m)
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app
+npm error path <workspace>/work-408-4546b7162005/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app
+npm error location <workspace>/work-408-4546b7162005/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser agent-change-requests.spec.ts changes-pane.spec.ts --grep 'session links span|Changes comparison controls'

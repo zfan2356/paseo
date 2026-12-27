@@ -20,7 +20,7 @@ Running 1 test using 1 worker
 (node:977325) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:977325) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 33341, home: /tmp/multica-task-320999999/paseo-e2e-worker-0-5umh5k
+[e2e] Worker 0 daemon started on port 33341, home: <temporary-directory>/paseo-e2e-worker-0-5umh5k
 Preparing worktree (new branch 'sidebar-linked')
 [metro] Web Bundled 251ms packages/app/index.ts (1 module)
 [metro] Web Bundled 71ms packages/app/src/attachments/web/indexeddb-attachment-store.ts (1 module)

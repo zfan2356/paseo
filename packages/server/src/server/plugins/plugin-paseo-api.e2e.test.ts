@@ -890,7 +890,7 @@ import { z } from "zod";
 export default function contribute(server) {
   server.handle(defineRpc({name: "crash", input: z.object({}), output: z.null()}), () => { process.exit(12); });
   server.registerBackgroundWorkSource({
-    id: "waits", label: "Multica fixture",
+    id: "waits", label: "Review queue fixture",
     async fetch({ paseo }) {
       await paseo.hosts.list();
       return {status: "ready", observedAt: new Date().toISOString(), items: JSON.parse(await readFile(${JSON.stringify(inventoryPath)}, "utf8"))};
@@ -975,7 +975,7 @@ export default function contribute(server) {
       "Unknown agent",
     );
     const [item] = await client.listAgentBackgroundWork(a.id, { timeout: 2000 });
-    expect(item?.external?.label).toBe("Multica fixture");
+    expect(item?.external?.label).toBe("Review queue fixture");
     expect((await client.listAgentBackgroundWork(b.id, { timeout: 2000 }))[0]?.id).toBe(item?.id);
     expect(await legacy.listAgentBackgroundWork(a.id, { timeout: 2000 })).toEqual([]);
     expect(await client.fetchAgent(a.id)).toMatchObject({

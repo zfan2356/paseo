@@ -3898,7 +3898,7 @@ export class Session {
           payload: {
             requestId: msg.requestId,
             snapshot: null,
-            error: "Session PR/MR links are now provided by the Multica plugin.",
+            error: "Session change request links are no longer supported.",
           },
         });
         return Promise.resolve();

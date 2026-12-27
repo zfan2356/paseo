@@ -52,7 +52,7 @@ Running 4 tests using 1 worker
 (node:533200) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:533200) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 33763, home: /tmp/multica-task-651367201/paseo-e2e-worker-0-SSe70y
+[e2e] Worker 0 daemon started on port 33763, home: <temporary-directory>/paseo-e2e-worker-0-SSe70y
   -  1 [browser] › e2e/browser/materials.spec.ts:6:5 › default material evidence
   -  2 [browser] › e2e/browser/materials.spec.ts:296:5 › floating inventory captures
 [metro] Web Bundled 285ms packages/app/index.ts (1 module)

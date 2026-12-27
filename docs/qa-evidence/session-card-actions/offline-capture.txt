@@ -18,7 +18,7 @@ Running 1 test using 1 worker
 (node:756314) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:756314) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 45693, home: /tmp/multica-task-2512701636/paseo-e2e-worker-0-ITs8nW
+[e2e] Worker 0 daemon started on port 45693, home: <temporary-directory>/paseo-e2e-worker-0-ITs8nW
 [metro] Web Bundled 329ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:

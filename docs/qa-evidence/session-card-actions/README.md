@@ -57,7 +57,7 @@ The semantic regression opens the card by its existing accessible label and requ
 
 No full local suite ran. The specified Reviewer identified an unstable workspace picker callback, an invalid JSDOM hook test, and a context-loading gate that also locked out unsupported/error states. The callback follows stable workspace identity, the JSDOM addition was removed, and basic operations now remain available when context cannot load. The real browser refresh and capability/error regressions cover those findings. Final review is tracked in WORK-390.
 
-Multica's GitHub integration is not configured for this workspace, so the formal PR card is not linked. Root verified that platform gap and accepted the GitHub URL, remote source/base and complete diff as the review handoff. This delivery does not configure the integration, merge, deploy or restart the production daemon.
+This delivery does not configure the integration, merge, deploy or restart the production daemon.
 
 ## Shared archive callers
 

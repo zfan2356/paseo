@@ -2,7 +2,7 @@
 
 状态：WORK-416 恢复原版工作区列表；侧栏分组遵循[导航身份约定](architecture.md#navigation-and-resource-identity)。会话上下文存储与右侧目录功能保留，执行目录切换另立项，绑定不保活 worktree。
 
-本文保留上下文与目录设计。WORK-372、WORK-396 的逐会话侧栏已被原版列表替换；这些阶段的会话卡片 UI 验收不再适用于当前侧栏。WORK-366 的 daemon 上下文、右侧 Explorer 目录绑定与浏览、执行目录提示继续使用。会话 PR/MR 关联改由 [Multica 插件](plugins.md#session-change-requests)提供，本文只定义本地目录上下文。目录绑定不改执行 cwd、workspaceId 或工作区项目外键，也不解析命令行输出来自动绑定。持久化约束以 [data-model.md](data-model.md#session-context) 为准，协议约束以 [protocol-compatibility.md](protocol-compatibility.md) 为准。
+本文保留上下文与目录设计。WORK-372、WORK-396 的逐会话侧栏已被原版列表替换；这些阶段的会话卡片 UI 验收不再适用于当前侧栏。WORK-366 的 daemon 上下文、右侧 Explorer 目录绑定与浏览、执行目录提示继续使用。目录绑定不改执行 cwd、workspaceId 或工作区项目外键，也不解析命令行输出来自动绑定。持久化约束以 [data-model.md](data-model.md#session-context) 为准，协议约束以 [protocol-compatibility.md](protocol-compatibility.md) 为准。
 
 设计依据：WORK-365（已验收），承接 WORK-364 的目录调研；代码证据描述设计时的现状，目标行为见各节。
 

@@ -111,6 +111,6 @@ Terminal escape sequences and trailing whitespace are removed from saved outputs
   exit 0. Server code is unchanged by this fix.
 
 GitHub Actions is disabled under the task's known exemption; it is not a passing
-CI result. Multica PR-card integration is not configured, also a known exception.
+CI result.
 No merge, deployment or production daemon restart is part of this task. The user
 updates the packaged desktop client separately.

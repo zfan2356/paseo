@@ -20,7 +20,7 @@ Running 15 tests using 1 worker
 (node:2736369) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:2736369) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 45817, home: /tmp/multica-task-524807134/paseo-e2e-worker-0-OBbpCq
+[e2e] Worker 0 daemon started on port 45817, home: <temporary-directory>/paseo-e2e-worker-0-OBbpCq
 [metro] Web Bundled 250ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -329,7 +329,7 @@ Running 15 tests using 1 worker
 (node:2757869) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:2757869) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 1 daemon started on port 39549, home: /tmp/multica-task-524807134/paseo-e2e-worker-1-0l8eV6
+[e2e] Worker 1 daemon started on port 39549, home: <temporary-directory>/paseo-e2e-worker-1-0l8eV6
 [metro] Web Bundled 249ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -729,7 +729,7 @@ Running 15 tests using 1 worker
       749 |       }
       750 |       const colors = await Promise.all(
       751 |         [running, waiting, failed, mock.agentId].map((id) =>
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:748:54
+        at <workspace>/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:748:54
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/sidebar-model-b-session-to-e9e15--each-session-independently-browser/test-failed-1.png
@@ -790,7 +790,7 @@ Running 15 tests using 1 worker
       1643 |       .click();
       1644 |     await expect(
       1645 |       page.getByTestId(`workspace-tab-terminal_${terminalId}`).filter({ visible: true }),
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1642:86
+        at <workspace>/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1642:86
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/sidebar-model-b-session-gr-532a5-ectory-and-terminal-targets-browser/test-failed-1.png
@@ -813,8 +813,8 @@ Running 15 tests using 1 worker
   13 passed (4.6m)
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app
+npm error path <workspace>/work-396-f239574cf1ff/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app
+npm error location <workspace>/work-396-f239574cf1ff/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config .task-playwright.config.ts sidebar-model-b.spec.ts --grep 'session grouping shares|session panels|session card|session toolbar|restores nine pins|session tree retains'

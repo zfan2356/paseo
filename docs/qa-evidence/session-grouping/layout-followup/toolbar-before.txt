@@ -52,7 +52,7 @@ Running 1 test using 1 worker
 (node:3067756) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:3067756) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 38097, home: /tmp/multica-task-2381200635/paseo-e2e-worker-0-wcPIbw
+[e2e] Worker 0 daemon started on port 38097, home: <temporary-directory>/paseo-e2e-worker-0-wcPIbw
 [metro] Web Bundled 255ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -116,7 +116,7 @@ Running 1 test using 1 worker
       1749 |       const captionFits = await tab.getByText(label, { exact: true }).evaluate((element) => {
       1750 |         const range = document.createRange();
       1751 |         range.selectNodeContents(element);
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1748:59
+        at <workspace>/work-396-8c1711706110/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1748:59
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     .task-followup-before/sidebar-model-b-Explorer-r-e2375-dable-at-minimum-dock-width-browser/test-failed-1.png
@@ -137,8 +137,8 @@ Running 1 test using 1 worker
     [browser] › e2e/browser/sidebar-model-b.spec.ts:1713:5 › Explorer resource action leaves Files and Changes readable at minimum dock width 
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app
+npm error path <workspace>/work-396-8c1711706110/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app
+npm error location <workspace>/work-396-8c1711706110/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config .task-playwright.config.ts sidebar-model-b.spec.ts --grep 'minimum dock width' --output=.task-followup-before

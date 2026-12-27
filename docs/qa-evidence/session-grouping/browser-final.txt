@@ -20,7 +20,7 @@ Running 7 tests using 1 worker
 (node:2794132) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:2794132) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 36241, home: /tmp/multica-task-524807134/paseo-e2e-worker-0-6LNLk3
+[e2e] Worker 0 daemon started on port 36241, home: <temporary-directory>/paseo-e2e-worker-0-6LNLk3
 [metro] Web Bundled 276ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -456,8 +456,8 @@ Running 7 tests using 1 worker
       298 |   await expect(page.getByTestId("workspace-scripts-menu")).toBeVisible({ timeout: 10_000 });
       299 | }
       300 |
-        at openWorkspaceScriptsMenu (/data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app/e2e/support/helpers/workspace-setup.ts:297:54)
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/workspace-scripts-menu-resize.spec.ts:137:35
+        at openWorkspaceScriptsMenu (<workspace>/work-396-f239574cf1ff/worktree/packages/app/e2e/support/helpers/workspace-setup.ts:297:54)
+        at <workspace>/work-396-f239574cf1ff/worktree/packages/app/e2e/browser/workspace-scripts-menu-resize.spec.ts:137:35
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     .task-final-results/workspace-scripts-menu-res-503c6--without-creating-a-session-browser/test-failed-1.png
@@ -479,8 +479,8 @@ Running 7 tests using 1 worker
   6 passed (2.4m)
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app
+npm error path <workspace>/work-396-f239574cf1ff/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-f239574cf1ff/worktree/packages/app
+npm error location <workspace>/work-396-f239574cf1ff/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config .task-playwright.config.ts sidebar-model-b.spec.ts workspace-scripts-menu-resize.spec.ts --grep 'session grouping shares|session toolbar|session card touch|workspace resources reopen|Model B sidebar shape' --output=.task-final-results

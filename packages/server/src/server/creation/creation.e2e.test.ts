@@ -49,8 +49,7 @@ interface ReviewCliInput {
   port: number;
   cwd: string;
   env: NodeJS.ProcessEnv;
-  newWorkspace?: boolean;
-  isolation?: "local" | "worktree";
+  worktreeProjectId?: string;
 }
 
 async function runReviewCli(input: ReviewCliInput): Promise<string> {
@@ -69,10 +68,13 @@ async function runReviewCli(input: ReviewCliInput): Promise<string> {
     "--cwd",
     input.cwd,
     "--json",
+    "--new-workspace",
+    input.worktreeProjectId ? "worktree" : "local",
   ];
-  if (input.newWorkspace !== false) args.push("--new-workspace", input.isolation ?? "local");
-  if (input.isolation === "worktree") {
+  if (input.worktreeProjectId) {
     args.push(
+      "--project",
+      input.worktreeProjectId,
       "--worktree-mode",
       "branch-off",
       "--worktree-slug",
@@ -90,7 +92,7 @@ async function runReviewCli(input: ReviewCliInput): Promise<string> {
   return z.object({ agentId: z.string() }).parse(JSON.parse(result.stdout)).agentId;
 }
 
-test("managed worktree CLI preserves an empty registered Git project across a foreign caller", async () => {
+test("worktree CLI uses the requested Git project across a foreign caller", async () => {
   const directory = await mkdtemp(join(tmpdir(), "automatic-source-project-"));
   const source = join(directory, "registered-repo");
   const callerDirectory = join(directory, "caller-project");
@@ -129,10 +131,9 @@ test("managed worktree CLI preserves an empty registered Git project across a fo
     const agentId = await runReviewCli({
       port: daemon.port,
       cwd: source,
-      isolation: "worktree",
+      worktreeProjectId: project.projectId,
       env: {
         ...process.env,
-        MULTICA_TASK_ID: "managed-source-review",
         PASEO_AGENT_ID: caller.agent.id,
       },
     });
@@ -158,7 +159,7 @@ test("managed worktree CLI preserves an empty registered Git project across a fo
 }, 30000);
 
 test.each(["non-git", "linked-worktree"])(
-  "managed review CLI without project context shares a host project across concurrent calls and restart (%s)",
+  "explicit automatic workspace requests share a host project across concurrent calls and restart (%s)",
   async (kind) => {
     const directory = await mkdtemp(join(tmpdir(), "automatic-project-"));
     const source = join(directory, "source");
@@ -184,13 +185,9 @@ test.each(["non-git", "linked-worktree"])(
       ]);
       execFileSync("git", ["-C", source, "worktree", "add", "-b", "review", review]);
     } else await mkdir(review);
-    const {
-      PASEO_AGENT_ID: _caller,
-      PASEO_WORKSPACE_ID: _workspace,
-      MULTICA_TASK_ID: _task,
-      ...manualEnv
-    } = process.env;
-    const env = { ...manualEnv, MULTICA_TASK_ID: "managed-review-task" };
+    const { PASEO_AGENT_ID: _caller, PASEO_WORKSPACE_ID: _workspace, ...manualEnv } = process.env;
+    const createAutomatic = (host: DaemonClient, cwd: string) =>
+      host.createWorkspace({ source: { kind: "directory", path: cwd }, automatic: true });
     const options = { paseoHomeRoot: join(directory, "daemon"), staticDir, cleanup: false };
     let daemon = await createCreationDaemon(options);
     let client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
@@ -198,10 +195,8 @@ test.each(["non-git", "linked-worktree"])(
     let otherClient: DaemonClient | null = null;
     try {
       await client.connect();
-      const agentIds = await Promise.all(
-        [review, next].map((cwd) => runReviewCli({ port: daemon.port, cwd, env })),
-      );
-      const agents = await Promise.all(agentIds.map((agentId) => client.fetchAgent({ agentId })));
+      const created = await Promise.all([review, next].map((cwd) => createAutomatic(client, cwd)));
+      expect(created.map((result) => result.workspace?.workspaceDirectory)).toEqual([review, next]);
       const workspaces = (await client.fetchWorkspaces()).entries;
       const projects = (await client.listProjects()).projects;
       expect(projects).toHaveLength(1);
@@ -215,63 +210,18 @@ test.each(["non-git", "linked-worktree"])(
       expect(new Set(workspaces.map((workspace) => workspace.projectId))).toEqual(
         new Set([project.projectId]),
       );
-      expect(agents.map((agent) => agent?.agent.cwd)).toEqual([review, next]);
-      expect(agents[0]?.agent.workspaceId).not.toBe(agents[1]?.agent.workspaceId);
+      expect(created[0]?.workspace?.id).not.toBe(created[1]?.workspace?.id);
 
       await client.close();
       await daemon.close();
       daemon = await createCreationDaemon(options);
       client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
       await client.connect();
-      const recoveredId = await runReviewCli({ port: daemon.port, cwd: review, env });
-      const recovered = await client.fetchAgent({ agentId: recoveredId });
-      expect(recovered?.agent.cwd).toBe(review);
+      const recovered = await createAutomatic(client, review);
+      expect(recovered.workspace?.workspaceDirectory).toBe(review);
       expect((await client.listProjects()).projects.map((entry) => entry.projectId)).toEqual([
         project.projectId,
       ]);
-
-      const bareId = await runReviewCli({
-        port: daemon.port,
-        cwd: next,
-        newWorkspace: false,
-        env: {
-          ...env,
-          PASEO_AGENT_ID: recoveredId,
-          PASEO_WORKSPACE_ID: recovered?.agent.workspaceId,
-        },
-      });
-      const bare = await client.fetchAgent({ agentId: bareId });
-      expect(bare?.agent.cwd).toBe(next);
-      expect(bare?.agent.workspaceId).not.toBe(recovered?.agent.workspaceId);
-
-      const workspaceCreation = await promisify(execFile)(
-        process.execPath,
-        [
-          "--conditions=source",
-          "--import",
-          "tsx",
-          fileURLToPath(new URL("../../../../cli/src/index.ts", import.meta.url)),
-          "--host",
-          `127.0.0.1:${daemon.port}`,
-          "workspace",
-          "create",
-          "--isolation",
-          "local",
-          "--path",
-          next,
-          "--json",
-        ],
-        { env, timeout: 15000 },
-      );
-      const createdWorkspace = z
-        .object({ workspaceId: z.string() })
-        .parse(JSON.parse(workspaceCreation.stdout));
-      expect(
-        (await client.fetchWorkspaces()).entries.find(
-          (entry) => entry.id === createdWorkspace.workspaceId,
-        )?.projectId,
-      ).toBe(project.projectId);
-      expect((await client.listProjects()).projects).toHaveLength(1);
 
       const manualId = await runReviewCli({ port: daemon.port, cwd: review, env: manualEnv });
       expect((await client.fetchAgent({ agentId: manualId }))?.agent.cwd).toBe(review);
@@ -284,7 +234,7 @@ test.each(["non-git", "linked-worktree"])(
       });
       otherClient = new DaemonClient({ url: `ws://127.0.0.1:${other.port}/ws` });
       await otherClient.connect();
-      await runReviewCli({ port: other.port, cwd: review, env });
+      await createAutomatic(otherClient, review);
       const otherProjects = (await otherClient.listProjects()).projects;
       expect(otherProjects).toHaveLength(1);
       expect(otherProjects[0]).toMatchObject({

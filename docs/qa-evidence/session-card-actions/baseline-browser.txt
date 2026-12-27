@@ -20,7 +20,7 @@ Running 1 test using 1 worker
 (node:765039) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:765039) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 45997, home: /tmp/multica-task-2512701636/paseo-e2e-worker-0-suHuuc
+[e2e] Worker 0 daemon started on port 45997, home: <temporary-directory>/paseo-e2e-worker-0-suHuuc
 [metro] Web Bundled 250ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -78,7 +78,7 @@ Running 1 test using 1 worker
       858 |     await page.keyboard.press("Escape");
       859 |     await expect(row.getByTestId("session-menu-trigger")).toBeEnabled();
       860 |     await row.hover();
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-389-98ce505a8cc6/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:857:87
+        at <workspace>/work-389-98ce505a8cc6/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:857:87
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/sidebar-model-b-session-ca-6f929-ed-across-pointer-and-touch-browser/test-failed-1.png
@@ -99,8 +99,8 @@ Running 1 test using 1 worker
     [browser] › e2e/browser/sidebar-model-b.spec.ts:815:5 › session card menus keep same-directory operations isolated across pointer and touch 
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-389-98ce505a8cc6/worktree/packages/app
+npm error path <workspace>/work-389-98ce505a8cc6/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-389-98ce505a8cc6/worktree/packages/app
+npm error location <workspace>/work-389-98ce505a8cc6/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config playwright.work389.config.ts sidebar-model-b.spec.ts --grep 'session card menus keep'

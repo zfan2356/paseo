@@ -20,7 +20,7 @@ Running 2 tests using 1 worker
 (node:3075905) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:3075905) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 41687, home: /tmp/multica-task-2381200635/paseo-e2e-worker-0-pLXXyd
+[e2e] Worker 0 daemon started on port 41687, home: <temporary-directory>/paseo-e2e-worker-0-pLXXyd
 [metro] Web Bundled 269ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -136,8 +136,8 @@ Running 2 tests using 1 worker
       77 |   const explorer = explorerSidebar(page);
       78 |   if ((await explorer.count()) === 0) {
       79 |     await toggle.click();
-        at ensureExplorerSidebar (/data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app/e2e/support/helpers/workspace-tabs.ts:76:24)
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1942:33
+        at ensureExplorerSidebar (<workspace>/work-396-8c1711706110/worktree/packages/app/e2e/support/helpers/workspace-tabs.ts:76:24)
+        at <workspace>/work-396-8c1711706110/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:1942:33
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     .task-followup-results/sidebar-model-b-Chinese-da-bc661-on-wide-and-compact-layouts-browser/test-failed-1.png
@@ -159,8 +159,8 @@ Running 2 tests using 1 worker
   1 passed (1.3m)
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app
+npm error path <workspace>/work-396-8c1711706110/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-396-8c1711706110/worktree/packages/app
+npm error location <workspace>/work-396-8c1711706110/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config .task-playwright.config.ts sidebar-model-b.spec.ts --grep 'minimum dock width|Chinese dark previews' --output=.task-followup-results

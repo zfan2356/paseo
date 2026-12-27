@@ -18,7 +18,7 @@ Running 9 tests using 1 worker
 (node:823330) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:823330) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 46751, home: /tmp/multica-task-320999999/paseo-e2e-worker-0-NTc5ct
+[e2e] Worker 0 daemon started on port 46751, home: <temporary-directory>/paseo-e2e-worker-0-NTc5ct
 [metro] Web Bundled 246ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -139,9 +139,9 @@ Testing stopped early after 1 maximum allowed failures.
       259 |   await page.getByTestId(branchTestID).click();
       260 | }
       261 |
-        at openSidebarDisplayPage (/data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app/e2e/support/helpers/sidebar.ts:258:62)
-        at selectSidebarStatusGrouping (/data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app/e2e/support/helpers/sidebar.ts:284:3)
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:142:7
+        at openSidebarDisplayPage (<workspace>/work-416-c43212430886/worktree/packages/app/e2e/support/helpers/sidebar.ts:258:62)
+        at selectSidebarStatusGrouping (<workspace>/work-416-c43212430886/worktree/packages/app/e2e/support/helpers/sidebar.ts:284:3)
+        at <workspace>/work-416-c43212430886/worktree/packages/app/e2e/browser/sidebar-model-b.spec.ts:142:7
 
     Test timeout of 60000ms exceeded.
 
@@ -171,8 +171,8 @@ Testing stopped early after 1 maximum allowed failures.
   1 error was not a part of any test, see above for details
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app
+npm error path <workspace>/work-416-c43212430886/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app
+npm error location <workspace>/work-416-c43212430886/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser --config ../../.dev/work-416/behavior.config.ts sidebar-model-b.spec.ts --max-failures=1

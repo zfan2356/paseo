@@ -112,8 +112,7 @@ Contexts survive daemon downgrade because old versions never read or write their
 
 **Path:** the `agents` table in [`paseo.db`](#daemon-database), owned by `AgentStorage`
 
-Session PR/MR associations belong to [the Multica plugin](plugins.md#session-change-requests).
-Old association fields are ignored on load and dropped when the agent record is rewritten.
+Legacy session PR/MR fields are ignored on load and dropped when the agent record is rewritten.
 
 | Field                | Type                                     | Description                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

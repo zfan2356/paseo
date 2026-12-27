@@ -42,7 +42,7 @@ Paseo CLI 命令、子命令、参数与默认值的完整参考。关于目标�
 
 **工作区选择优先级**：`--new-workspace`（不能与 `--workspace` 同时使用），其次是 `--workspace <id>`，其次是设置 `PASEO_AGENT_ID` 时调用方 Agent 所在的工作区（此时新 Agent 会成为其子 Agent），其次是 `PASEO_WORKSPACE_ID`，最后是为 `--cwd` 新建本地工作区。
 
-在已有项目下指定独立执行目录，可以运行 `paseo run --new-workspace local --cwd /path/to/review --project <project-id> "review the diff"`。在目标主机上用 `paseo project ls` 获取项目 ID。Multica 托管任务依次选用显式指定的项目、worktree 已归属的项目、已验证调用方的项目和主机的“自动任务”项目。
+在已有项目下指定独立执行目录，可以运行 `paseo run --new-workspace local --cwd /path/to/review --project <project-id> "review the diff"`。在目标主机上用 `paseo project ls` 获取项目 ID。
 
 ```bash
 paseo run --provider codex/gpt-5.4 "fix the flaky test"

@@ -19411,7 +19411,11 @@ test("folds provider background work and clears it when the agent closes", async
     events.some((event) => event.type === "agent_stream" && event.event.type === "background_work"),
   ).toBe(false);
 
-  const source = manager.externalBackgroundWork.open("multica", "Multica", async () => {});
+  const source = manager.externalBackgroundWork.open(
+    "review-queue",
+    "Review queue",
+    async () => {},
+  );
   source.replace({
     status: "ready",
     observedAt: new Date().toISOString(),
@@ -19499,7 +19503,11 @@ test("an agent is waiting on its counted background work plus the agents it awai
   expect(manager.getAgentWaitingOn(snapshot.id)).toBe(3);
   expect(events).toContainEqual({ type: "waiting_on", agentId: snapshot.id });
 
-  const source = manager.externalBackgroundWork.open("multica", "Multica", async () => {});
+  const source = manager.externalBackgroundWork.open(
+    "review-queue",
+    "Review queue",
+    async () => {},
+  );
   source.replace({
     status: "ready",
     observedAt: new Date().toISOString(),

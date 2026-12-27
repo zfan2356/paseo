@@ -20,7 +20,7 @@ Running 4 tests using 1 worker
 (node:625533) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:625533) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 40829, home: /tmp/multica-task-651367201/paseo-e2e-worker-0-T1M0vN
+[e2e] Worker 0 daemon started on port 40829, home: <temporary-directory>/paseo-e2e-worker-0-T1M0vN
 [metro] Web Bundled 268ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -169,7 +169,7 @@ Running 4 tests using 1 worker
 (node:629397) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:629397) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 1 daemon started on port 39941, home: /tmp/multica-task-651367201/paseo-e2e-worker-1-B9O3FM
+[e2e] Worker 1 daemon started on port 39941, home: <temporary-directory>/paseo-e2e-worker-1-B9O3FM
 [metro] Web Bundled 239ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:

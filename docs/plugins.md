@@ -6,13 +6,6 @@ Paseo executes `index.server.ts` in a subprocess and `index.client.tsx` in every
 
 > **Trust every plugin you add.** `paseo plugin add` and `paseo plugin install` mean “I trust this codebase.” Plugins are unsandboxed: server code and preparation commands run with the daemon user's access on the daemon host, and client contributions run inside Paseo. The repository's dependencies and future updates are part of that trust decision. With `--host`, preparation runs on that remote daemon host.
 
-## Session change requests
-
-Multica owns session PR/MR associations on its issues. Use the paseo-multica
-plugin panel to view them; Paseo no longer stores or collects session links.
-Workspace PR tabs and `forge_change_request` prompt attachments remain separate
-Paseo features.
-
 ## Install a directory source
 
 Create a typecheckable plugin project, install its development dependencies, then install it into

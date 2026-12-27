@@ -22,7 +22,7 @@ Running 3 tests using 1 worker
 (node:65431) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:65431) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 45473, home: /tmp/multica-task-1833717800/paseo-e2e-worker-0-Cpwz2t
+[e2e] Worker 0 daemon started on port 45473, home: <temporary-directory>/paseo-e2e-worker-0-Cpwz2t
 [metro] Web Bundled 252ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -100,7 +100,7 @@ Running 3 tests using 1 worker
 (node:74369) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:74369) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 1 daemon started on port 35057, home: /tmp/multica-task-1833717800/paseo-e2e-worker-1-37nT5k
+[e2e] Worker 1 daemon started on port 35057, home: <temporary-directory>/paseo-e2e-worker-1-37nT5k
 [metro] Web Bundled 254ms packages/app/index.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
 [metro] Web  LOG  Running application "main" with appParams:
@@ -540,7 +540,7 @@ Running 3 tests using 1 worker
       186 |           "backdrop-filter",
       187 |           "none",
       188 |         );
-        at /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app/e2e/browser/materials.spec.ts:185:80
+        at <workspace>/work-408-4546b7162005/worktree/packages/app/e2e/browser/materials.spec.ts:185:80
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/materials-default-material-evidence-browser/test-failed-1.png
@@ -562,8 +562,8 @@ Running 3 tests using 1 worker
   2 passed (2.1m)
 npm error Lifecycle script `test:e2e` failed with error:
 npm error code 1
-npm error path /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app
+npm error path <workspace>/work-408-4546b7162005/worktree/packages/app
 npm error workspace @getpaseo/app@0.15.3
-npm error location /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app
+npm error location <workspace>/work-408-4546b7162005/worktree/packages/app
 npm error command failed
 npm error command sh -c playwright test --project=browser materials.spec.ts

@@ -1,5 +1,5 @@
 
- RUN  v4.1.7 /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-416-c43212430886/worktree/packages/app
+ RUN  v4.1.7 <workspace>/work-416-c43212430886/worktree/packages/app
 
 
  Test Files  1 passed (1)

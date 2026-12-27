@@ -29,4 +29,4 @@ The tests use isolated real daemons, real filesystem/Git and the existing determ
 
 Native iOS/Android and packaged Electron on macOS/Windows/Linux were not exercised. Compact evidence is a narrow real browser. No full test suite was run; PR/MR children, remote diffs and execution-directory switching remain outside this change.
 
-PR: <https://github.com/zfan2356/paseo/pull/12>. The GitHub connector denied PR creation with 403; the repository's existing authenticated CLI created the PR. Multica's formal PR-card association returned 404 twice. The project has the `https://github.com/zfan2356/paseo` repository resource, but PR #12 has not been imported into its card index; association remains a platform delivery gap. The run's accepted upstream return relationship is independent of that association.
+PR: <https://github.com/zfan2356/paseo/pull/12>. The GitHub connector denied PR creation with 403; the repository's existing authenticated CLI created the PR.

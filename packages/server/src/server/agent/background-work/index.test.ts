@@ -185,7 +185,7 @@ describe("external background sources", () => {
       canStop: true,
       external: { status: "Running", running: true, deadline: T1, finishedAt: null, issue: null },
     };
-    const first = store.open("plugin/waits", "Multica", async (item) => {
+    const first = store.open("plugin/waits", "Review queue", async (item) => {
       stopped.push(item.id);
     });
     first.replace({ status: "ready", observedAt: T0, items: [entry] });
@@ -199,7 +199,7 @@ describe("external background sources", () => {
     expect(store.list("agent-a")[0]!.external?.freshness).toBe("stale");
     expect(store.list("agent-a")[0]!.canStop).toBe(false);
     await expect(store.stop("agent-a", item.id, item.stopToken!)).rejects.toThrow("source changed");
-    const second = store.open("plugin/waits", "Multica", async () => {});
+    const second = store.open("plugin/waits", "Review queue", async () => {});
     first.replace({ status: "ready", observedAt: T1, items: [] });
     first.close();
     expect(store.list("agent-a").some((row) => row.description === "CI watch")).toBe(true);
@@ -214,7 +214,7 @@ describe("external background sources", () => {
     const { ExternalBackgroundWork } = await import("./external.js");
     const native = new AgentBackgroundWorkStore();
     const external = new ExternalBackgroundWork(() => {});
-    const source = external.open("plugin", "Multica", async () => {});
+    const source = external.open("plugin", "Review queue", async () => {});
     source.replace({
       status: "ready",
       observedAt: T0,
@@ -270,8 +270,8 @@ test("projects external inventory only to capable clients and strips read-only c
           canStop: true,
           stopToken: "external-token",
           external: {
-            source: "multica",
-            label: "Multica",
+            source: "review-queue",
+            label: "Review queue",
             freshness: "ready" as const,
             observedAt: T0,
             status: "Running",

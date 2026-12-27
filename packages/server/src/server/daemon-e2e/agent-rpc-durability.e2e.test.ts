@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,6 +8,7 @@ import { WebSocket } from "ws";
 import { WSSessionOutboundSchema, type SessionOutboundMessage } from "@getpaseo/protocol/messages";
 
 import { createTempDirSync } from "../../test-utils/temp-dir.js";
+import { withHomeAgentStorage } from "../test-utils/agent-storage.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { ownerRequest } from "../test-utils/owner-request.js";
@@ -679,14 +680,11 @@ test("retired session MR RPCs answer legacy clients without disconnecting or cha
     );
     expect(info).toMatchObject({ type: "status", payload: { status: "server_info" } });
     expect(info).not.toHaveProperty("payload.features.agentChangeRequests", true);
-    const agentsDir = path.join(daemon.paseoHome, "agents");
-    const agentFile = path.join(
-      agentsDir,
-      readdirSync(agentsDir, { recursive: true, encoding: "utf8" }).find((file) =>
-        file.endsWith(fixture.healthyAgentId + ".json"),
-      )!,
-    );
-    const before = readFileSync(agentFile, "utf8");
+    const { paseoHome } = daemon;
+    const readAgent = () =>
+      withHomeAgentStorage(paseoHome, (storage) => storage.get(fixture.healthyAgentId));
+    const before = await readAgent();
+    expect(before?.id).toBe(fixture.healthyAgentId);
     for (const operation of ["list", "update"]) {
       const response = await legacyRequest(
         ws,
@@ -709,7 +707,7 @@ test("retired session MR RPCs answer legacy clients without disconnecting or cha
         payload: {
           requestId: operation,
           snapshot: null,
-          error: "Session PR/MR links are now provided by the Multica plugin.",
+          error: "Session change request links are no longer supported.",
         },
       });
     }
@@ -743,7 +741,7 @@ test("retired session MR RPCs answer legacy clients without disconnecting or cha
       type: "subscription.release.response",
       payload: { requestId: "release" },
     });
-    expect(readFileSync(agentFile, "utf8")).toBe(before);
+    expect(await readAgent()).toEqual(before);
     const detail = await legacyRequest(
       ws,
       {

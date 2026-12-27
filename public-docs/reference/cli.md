@@ -42,7 +42,7 @@ Alias: `paseo agent run <prompt>`. Creates an agent with an initial task and wai
 
 **Workspace placement order**: `--new-workspace` (cannot be combined with `--workspace`), then `--workspace <id>`, then the calling agent's workspace when `PASEO_AGENT_ID` is set (making the new agent its subagent), then `PASEO_WORKSPACE_ID`, and finally a new local workspace for `--cwd`.
 
-For a separate directory under an existing project, use `paseo run --new-workspace local --cwd /path/to/review --project <project-id> "review the diff"`. Find the ID with `paseo project ls` on the target host. Managed Multica tasks use the explicit project first, then the registered worktree project, then the verified caller’s project, then the host’s “自动任务” project.
+For a separate directory under an existing project, use `paseo run --new-workspace local --cwd /path/to/review --project <project-id> "review the diff"`. Find the ID with `paseo project ls` on the target host.
 
 ```bash
 paseo run --provider codex/gpt-5.4 "fix the flaky test"

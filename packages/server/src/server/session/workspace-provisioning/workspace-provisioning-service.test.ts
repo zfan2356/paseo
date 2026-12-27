@@ -460,7 +460,7 @@ test("automatic directory creation prioritizes explicit and caller projects with
     provisioning.createWorkspaceForDirectory(
       path.join(tmpDir, "invalid"),
       null,
-      "multica-project-uuid",
+      "unregistered-project-id",
       { automatic: true },
     ),
   ).rejects.toMatchObject({ code: "unknown_project" });

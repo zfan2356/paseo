@@ -3,7 +3,7 @@
 > vitest run --project browser src/agent-stream/chat-find/viewport.browser.test.ts --bail=1 --config ../../artifacts/material-vitest.config.mts
 
 
- RUN  v4.1.7 /data/home/jayjayzhang/.local/share/multica-trial/workspaces/multica-tri-69d0f2ebb1fd/work-408-4546b7162005/worktree/packages/app
+ RUN  v4.1.7 <workspace>/work-408-4546b7162005/worktree/packages/app
 
 
  Test Files  1 passed (1)

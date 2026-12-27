@@ -52,7 +52,7 @@ Running 5 tests using 1 worker
 (node:1141072) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:1141072) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 0 daemon started on port 38657, home: /tmp/multica-task-2237521785/paseo-e2e-worker-0-4YzXfH
+[e2e] Worker 0 daemon started on port 38657, home: <temporary-directory>/paseo-e2e-worker-0-4YzXfH
 [metro] Web Bundled 263ms packages/app/index.ts (1 module)
 [metro] Web Bundled 94ms packages/app/src/attachments/web/indexeddb-attachment-store.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
@@ -185,7 +185,7 @@ Running 5 tests using 1 worker
 (node:1146739) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (node:1146739) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-[e2e] Worker 1 daemon started on port 43131, home: /tmp/multica-task-2237521785/paseo-e2e-worker-1-03UFv2
+[e2e] Worker 1 daemon started on port 43131, home: <temporary-directory>/paseo-e2e-worker-1-03UFv2
 [metro] Web Bundled 242ms packages/app/index.ts (1 module)
 [metro] Web Bundled 6ms packages/app/src/attachments/web/indexeddb-attachment-store.ts (1 module)
 [metro] Web  INFO  %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
