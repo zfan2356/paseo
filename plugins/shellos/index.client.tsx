@@ -7,12 +7,11 @@ import { disposeEditors } from "./client/web.js";
 
 function ShellItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
   const open = useCallback(() => openScreen({ screenId: "main" }), [openScreen]);
-  return (
-    <SidebarRow icon="SquareTerminal" active={currentScreen?.screenId === "main"} onPress={open} />
-  );
+  return <SidebarRow icon="SquareTerminal" active={!!currentScreen} onPress={open} />;
 }
 export default function contribute(client: PluginClientContext) {
   client.addScreen({ id: "main", title: "ShellOS", Component: ShellOS });
+  client.addScreen({ id: "project", title: "ShellOS", Component: ShellOS });
   client.addSidebarHeaderItem({ id: "main", title: "ShellOS", Component: ShellItem });
   client.addCommandCenterItem({
     id: "open-shellos",

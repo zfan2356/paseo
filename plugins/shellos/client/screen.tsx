@@ -9,6 +9,7 @@ import {
 import {
   confirmDialog,
   Loading,
+  takeShellOSProject,
   TerminalView,
   useToast,
   type TerminalViewport,
@@ -41,7 +42,7 @@ export function ShellOS(props: PluginScreenProps) {
   return <DeckScreen key={props.host.id} {...props} />;
 }
 
-function DeckScreen({ host, theme, layout: screen }: PluginScreenProps) {
+function DeckScreen({ host, theme, layout: screen, params }: PluginScreenProps) {
   const scope = useActionScope("deck");
   const active = scope !== null;
   const { deck, online, commit, order, problem, setProblem, failed, pending, request, open, live } =
@@ -138,6 +139,13 @@ function DeckScreen({ host, theme, layout: screen }: PluginScreenProps) {
       if (order.current === token) setOpening("");
     }
   });
+  const projectRequest = params.request;
+  const projectTerminalId = focused?.id;
+  useEffect(() => {
+    if (!projectRequest || !active || !online || !projectTerminalId) return;
+    const path = takeShellOSProject?.(host.id, projectRequest);
+    if (path) void edit(projectTerminalId, path);
+  }, [active, online, host.id, projectTerminalId, projectRequest, edit]);
   const reconnect = useEvent(async () => {
     if (!selected) return;
     const ok = await confirmDialog({

@@ -693,13 +693,13 @@ export const es: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "Elige una carpeta de código",
-      open: "Abrir carpeta",
-      parent: "Subir",
-      workspace: "Carpeta del espacio de trabajo",
-      noFolders: "No hay carpetas aquí",
-      noWorkspace: "Abre un espacio de trabajo en este host para explorar sus archivos.",
+    shellos: {
+      choose: "Abrir en Tode",
+      noSession: "Selecciona una pestaña de agente para ver sus proyectos.",
+      empty:
+        "No hay proyectos marcados. Pide al agente que marque su árbol de trabajo con la habilidad paseo-session-projects.",
+      desktop: "Abre estos proyectos en la aplicación de escritorio de Paseo.",
+      install: "Activa o actualiza el complemento ShellOS en este host.",
     },
     route: {
       loading: "Cargando espacio de trabajo",

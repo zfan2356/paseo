@@ -684,13 +684,13 @@ export const en = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "Choose a code folder",
-      open: "Open folder",
-      parent: "Up",
-      workspace: "Workspace folder",
-      noFolders: "No folders here",
-      noWorkspace: "Open a workspace on this host to browse its files.",
+    shellos: {
+      choose: "Open in Tode",
+      noSession: "Select an agent tab to see its projects.",
+      empty:
+        "No projects marked yet. Ask the agent to mark its worktree with the paseo-session-projects skill.",
+      desktop: "Open these projects in the Paseo desktop app.",
+      install: "Enable or update the ShellOS plugin on this host to open projects.",
     },
     route: {
       loading: "Loading workspace",

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useRouter, type Href } from "expo-router";
 import { useTranslation } from "react-i18next";
-import Code2 from "lucide-react-native/icons/code-xml";
+import FolderCode from "lucide-react-native/icons/folder-code";
 import type { WorkspaceTabLaunchDestination } from "@/workspace/screen-model";
 import Globe from "lucide-react-native/icons/globe";
 import SquarePen from "lucide-react-native/icons/square-pen";
@@ -85,7 +85,7 @@ const BUILT_IN_SELECTIONS = {
   diff: { kind: "target", target: { kind: "working_diff" } },
   files: { kind: "target", target: { kind: "files" } },
   browser: { kind: "browser" },
-  codeBrowser: { kind: "code-browser" },
+  shellos: { kind: "shellos" },
   pullRequest: { kind: "target", target: { kind: "pull_request" } },
 } satisfies Record<BuiltInLaunchItemId, NewTabSelection>;
 
@@ -184,13 +184,13 @@ export function useWorkspaceTabLaunchCatalog(input: {
         hidden: !launcher.showBrowser,
         launch: launchSelection(BUILT_IN_SELECTIONS.browser),
       },
-      codeBrowser: {
-        id: "vscode",
-        label: "VS Code",
-        Icon: Code2,
+      shellos: {
+        id: "shellos",
+        label: "ShellOS",
+        Icon: FolderCode,
         disabled: false,
         hidden: host !== "main",
-        launch: launchSelection(BUILT_IN_SELECTIONS.codeBrowser),
+        launch: launchSelection(BUILT_IN_SELECTIONS.shellos),
       },
       pullRequest: {
         id: "pull-request",

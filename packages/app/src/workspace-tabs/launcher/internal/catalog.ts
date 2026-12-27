@@ -5,7 +5,7 @@ export const PRIMARY_LAUNCH_ORDER = [
   "diff",
   "files",
   "browser",
-  "codeBrowser",
+  "shellos",
   "pullRequest",
 ] as const;
 

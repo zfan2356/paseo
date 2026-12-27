@@ -7,6 +7,10 @@ available while moving among projects, use the familiar Kitty shortcuts for
 new sessions and splits, and open `tode .` inside Paseo with the extensions
 and settings already on the host.
 
+When a chat works in several checkouts under a shared parent, the user wants
+to jump straight to the edited worktree in Tode. Replace the VS Code folder
+browser in the workspace tab menu with that session’s projects.
+
 ## Use
 
 Update the fork client and install the directory plugin on the host with
@@ -46,6 +50,32 @@ Use the editor tab's close button to discard its window after confirmation.
 Switching tabs or leaving the screen keeps the window alive. Browser and mobile
 clients can use the terminal. The Tode workbench requires Electron. Browser
 and OS shortcuts may take precedence outside the desktop app.
+
+## Session projects
+
+Choose **+ → ShellOS** in an agent tab or its linked terminal. Click the row
+showing the repository, branch and full path to open it in the desktop app.
+The host stays the same. The sidebar still opens the regular ShellOS screen.
+
+Update both the client and the host’s ShellOS directory plugin. Install the
+`paseo-session-projects` skill on the agent host. The plugin reminds interactive
+agents that support extra instructions to mark each checkout as they start edits.
+For work already in progress, ask the agent to mark its current worktrees.
+To retire a path, ask it to withdraw the mark. Marks persist across turns for
+review. A deleted folder fails at open time until its mark is withdrawn.
+
+The skill patches one agent label per canonical checkout through `update_agent`.
+`shellos.project.<agentId>:<absolute-root>` holds the display name and branch.
+An empty value withdraws the entry. The writer ID prevents inherited labels
+from populating a fork. The picker follows the same-host parent chain from
+the source pane and deduplicates the unarchived conversation tree by path.
+No transcript parsing, workspace scan or change to the execution directory is
+needed. Marking a checkout never opens it.
+
+The workspace passes a random, single-use request ID through plugin navigation.
+The selected path stays in the renderer for at most one minute of eligibility.
+Only the matching host can redeem the request. The plugin waits for a ShellOS
+terminal and uses its existing editor flow without typing into that terminal.
 
 ## Terminal Vim
 
@@ -113,7 +143,8 @@ back to a separate editor tab. Renderer failure offers a reconnect action.
 
 The ShellOS daemon tests exercise both shells, duplicate names, multiple
 clients, queued opens and recovery with the same PID, working directory and
-environment after daemon replacement. The browser test covers keyboard input,
+environment after daemon replacement. The browser tests cover live project marks, session isolation, a deleted checkout,
+reload without replay, keyboard input,
 focus and split restoration. The Electron journey checks the guest's real
 workbench, authenticated folder, sandbox, residency and keyboard handoff.
 Run it against a packaged development candidate with a disposable app profile.

@@ -682,13 +682,13 @@ export const zhCN: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "选择代码目录",
-      open: "打开目录",
-      parent: "上一级",
-      workspace: "工作区目录",
-      noFolders: "没有子目录",
-      noWorkspace: "请先在这台主机上打开一个工作区。",
+    shellos: {
+      choose: "用 Tode 打开项目",
+      noSession: "请先切换到一个智能体会话，再查看它的项目。",
+      empty:
+        "当前会话还没有标记项目。可以让智能体用 paseo-session-projects 技能标记正在修改的工作树。",
+      desktop: "请在 Paseo 桌面端打开这些项目。",
+      install: "请在当前主机启用或更新 ShellOS 插件后打开项目。",
     },
     route: {
       loading: "正在加载工作区",

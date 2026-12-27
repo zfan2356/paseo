@@ -1,3 +1,5 @@
+import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
+import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +21,77 @@ test.use({
       await rm(home, { recursive: true, force: true, maxRetries: 3 });
     }
   },
+});
+
+test("ShellOS lists only marked projects for the active chat and opens the selected path once", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const client = await connectDaemonClient<DaemonClient>({ clientIdPrefix: "shellos-projects" });
+  const chat = await seedMockAgentWorkspace({
+    repoPrefix: "shellos-projects-",
+    title: "MMQ development",
+  });
+  const pathA = path.join(chat.cwd, "worktrees", "训练 1");
+  const pathB = path.join(chat.cwd, "worktrees", "removed-checkout");
+  const picker = page.getByTestId("shellos-project-picker");
+  try {
+    await mkdir(pathA, { recursive: true });
+    await client.patchDaemonConfig({ pluginsEnabled: true });
+    await client.installDirectoryPlugin(path.resolve(__dirname, "../../../..", "plugins/shellos"));
+    const other = await chat.client.createAgent({
+      provider: "mock",
+      workspaceId: chat.workspaceId,
+      cwd: chat.cwd,
+      title: "Other chat",
+      model: "e2e-fast-stream",
+      modeId: "load-test",
+    });
+    await client.updateAgent(other.id, {
+      labels: { [`shellos.project.${other.id}:/worktrees/other`]: "Other project" },
+    });
+    await installLocalDesktopHost(page, chat.cwd);
+    await page.addInitScript(() => {
+      Object.assign(window.paseoDesktop ?? {}, {
+        browser: { registerAttachedBrowser: async () => {} },
+      });
+    });
+    await openAgentRoute(page, chat);
+    await approveClientPluginsInUi(page, ["shellos"]);
+    const main = page.getByTestId("workspace-pane-main");
+    await expect(main.getByRole("textbox", { name: "Message agent..." })).toBeEnabled();
+    await main.getByTestId("workspace-new-tab-button").click();
+    await expect(page.getByRole("menuitem", { name: "VS Code", exact: true })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "ShellOS", exact: true }).click();
+    await expect(picker).toContainText("paseo-session-projects");
+    await client.updateAgent(chat.agentId, {
+      labels: {
+        [`shellos.project.${chat.agentId}:${pathA}`]: "mmq · feature/train",
+        [`shellos.project.${chat.agentId}:${pathB}`]: "mmq · feature/removed",
+      },
+    });
+    await expect(picker).toContainText(pathA);
+    await expect(picker).toContainText(pathB);
+    await expect(picker).not.toContainText("Other project");
+    await page.screenshot({ path: test.info().outputPath("shellos-projects.png") });
+    await client.updateAgent(chat.agentId, {
+      labels: { [`shellos.project.${chat.agentId}:${pathA}`]: "" },
+    });
+    await expect(picker).not.toContainText(pathA);
+    await picker.getByRole("button", { name: /feature\/removed/ }).click();
+    const screen = page.getByTestId("shellos-screen");
+    await expect(screen).toBeVisible();
+    expect(page.url()).not.toContain("removed-checkout");
+    // The deleted checkout reaches the real ShellOS RPC and must never open home instead.
+    await expect(screen).toContainText("removed-checkout", { timeout: 20_000 });
+    await page.reload();
+    await expect(page.getByTestId("terminal-surface").filter({ visible: true })).toBeVisible();
+    await expect(screen).not.toContainText("removed-checkout");
+  } finally {
+    await client.removePlugin("shellos").catch(() => {});
+    await client.close();
+    await chat.cleanup();
+  }
 });
 
 test("ShellOS owns its shortcuts, restores the same shells and isolates the active pane", async ({

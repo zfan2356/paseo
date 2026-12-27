@@ -685,13 +685,13 @@ export const ko: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "코드 폴더 선택",
-      open: "폴더 열기",
-      parent: "위로",
-      workspace: "작업 공간 폴더",
-      noFolders: "하위 폴더 없음",
-      noWorkspace: "이 호스트에서 작업 공간을 열어 파일을 둘러보세요.",
+    shellos: {
+      choose: "Tode로 열기",
+      noSession: "프로젝트를 보려면 에이전트 탭을 선택하세요.",
+      empty:
+        "표시된 프로젝트가 없습니다. 에이전트에게 paseo-session-projects 스킬로 작업 트리를 표시해 달라고 요청하세요.",
+      desktop: "Paseo 데스크톱 앱에서 프로젝트를 여세요.",
+      install: "이 호스트에서 ShellOS 플러그인을 활성화하거나 업데이트하세요.",
     },
     route: {
       loading: "워크스페이스 불러오는 중",

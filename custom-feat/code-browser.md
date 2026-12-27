@@ -1,12 +1,17 @@
 # Browse a code folder from the workspace
 
+Status: removed
+
+The workspace launcher now offers [ShellOS session projects](shellos.md#session-projects).
+Existing directory-scoped Explorer tabs can still reopen and resolve file links.
+
 ## Original requirement
 
 Browse an individual repository, worktree, or plain folder under `~/wxg` while
 continuing a conversation from the parent workspace. The workspace tab menu
 should offer `VS Code`, followed by a clickable folder picker and an Open action.
 
-## Design
+## Original design
 
 The picker uses the connected host's existing filesystem requests. It starts at
 `~/wxg` when that directory exists and offers the workspace folder as another

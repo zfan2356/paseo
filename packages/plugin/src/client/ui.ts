@@ -436,6 +436,9 @@ export declare function confirmDialog(input: {
 /** Resolves only after the desktop browser session has the selected host's connection. */
 export declare function prepareBrowserPartition(hostId: string): Promise<string>;
 
+/** Redeems a one-time, host-bound folder selection made in the workspace launcher. */
+export declare function takeShellOSProject(serverId: string, request: string): string | null;
+
 export interface ComposerControlProps {
   /** The control's label and tooltip. */
   title: string;

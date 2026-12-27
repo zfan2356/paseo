@@ -40,7 +40,7 @@ stays authoritative for intent and design.
 | [stable-local-macos-signing.md](stable-local-macos-signing.md)             | Reusable `Paseo Local` signing identity so TCC grants survive rebuilds                |
 | [intermediate-process-folding.md](intermediate-process-folding.md)         | Fold reasoning/tool calls/todos into one collapsible group per turn                   |
 | [internal-agent-messages.md](internal-agent-messages.md)                   | Fold received agent reports and adjacent completion notices in chat                   |
-| [shellos.md](shellos.md)                                                   | Persistent ShellOS tabs, Kitty shortcuts and the host’s Tode editor                   |
+| [shellos.md](shellos.md)                                                   | Persistent shells, Kitty shortcuts and session projects in Tode                       |
 | [persistent-terminal-sessions.md](persistent-terminal-sessions.md)         | PTYs owned by a detached worker survive daemon restarts                               |
 | [viewport-only-terminal-restore.md](viewport-only-terminal-restore.md)     | Reopening a terminal paints the viewport, not replayed scrollback                     |
 | [agent-tui-conversation-switch.md](agent-tui-conversation-switch.md)       | Switch an agent conversation between Agent view and its real TUI                      |
@@ -50,7 +50,7 @@ stays authoritative for intent and design.
 | [ink-tui-caret-visibility.md](ink-tui-caret-visibility.md)                 | Visible caret for Ink TUIs on the WebGL renderer                                      |
 | [kitty-graphics-ack.md](kitty-graphics-ack.md)                             | Kitty graphics ACKs answered on stdin, never typed at the prompt                      |
 | [chrome-link-opener.md](chrome-link-opener.md)                             | Host-window links open in Google Chrome                                               |
-| [code-browser.md](code-browser.md)                                         | Open any code folder or worktree from the workspace tab menu                          |
+| [code-browser.md](code-browser.md)                                         | Removed. Replaced by the [ShellOS session picker](shellos.md#session-projects)        |
 | [codex-appearance-theme.md](codex-appearance-theme.md)                     | Codex charcoal appearance theme                                                       |
 | [codex-gpt6-fast-mode.md](codex-gpt6-fast-mode.md)                         | Expose Codex Fast for supported GPT-6 models                                          |
 | [codex-goal-control.md](codex-goal-control.md)                             | User-directed Codex goal control through the existing Paseo tool path                 |

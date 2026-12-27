@@ -691,13 +691,13 @@ export const fr: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "Choisir un dossier de code",
-      open: "Ouvrir le dossier",
-      parent: "Remonter",
-      workspace: "Dossier de l’espace de travail",
-      noFolders: "Aucun dossier ici",
-      noWorkspace: "Ouvrez un espace de travail sur cet hôte pour parcourir ses fichiers.",
+    shellos: {
+      choose: "Ouvrir dans Tode",
+      noSession: "Sélectionnez un onglet d’agent pour afficher ses projets.",
+      empty:
+        "Aucun projet marqué. Demandez à l’agent de marquer son arbre de travail avec la compétence paseo-session-projects.",
+      desktop: "Ouvrez ces projets dans l’application de bureau Paseo.",
+      install: "Activez ou mettez à jour le plugin ShellOS sur cet hôte.",
     },
     route: {
       loading: "Chargement de l’espace de travail…",

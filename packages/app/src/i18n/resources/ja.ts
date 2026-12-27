@@ -692,13 +692,13 @@ export const ja: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "コードのフォルダーを選択",
-      open: "フォルダーを開く",
-      parent: "上へ",
-      workspace: "ワークスペースのフォルダー",
-      noFolders: "フォルダーがありません",
-      noWorkspace: "このホストでワークスペースを開いてファイルを閲覧してください。",
+    shellos: {
+      choose: "Tode で開く",
+      noSession: "エージェントのタブを選択するとプロジェクトが表示されます。",
+      empty:
+        "プロジェクトはまだ登録されていません。エージェントに paseo-session-projects スキルで作業ツリーの登録を依頼してください。",
+      desktop: "Paseo デスクトップアプリでプロジェクトを開いてください。",
+      install: "このホストで ShellOS プラグインを有効化または更新してください。",
     },
     route: {
       loading: "ワークスペースを読み込み中",

@@ -690,13 +690,13 @@ export const ar: TranslationResources = {
     },
   },
   workspace: {
-    codeBrowser: {
-      choose: "اختر مجلد الشفرة",
-      open: "افتح المجلد",
-      parent: "المجلد الأعلى",
-      workspace: "مجلد مساحة العمل",
-      noFolders: "لا توجد مجلدات هنا",
-      noWorkspace: "افتح مساحة عمل على هذا المضيف لتصفح ملفاته.",
+    shellos: {
+      choose: "فتح في Tode",
+      noSession: "اختر علامة تبويب وكيل لعرض مشاريعه.",
+      empty:
+        "لا توجد مشاريع محددة. اطلب من الوكيل تحديد شجرة العمل باستخدام مهارة paseo-session-projects.",
+      desktop: "افتح هذه المشاريع في تطبيق Paseo لسطح المكتب.",
+      install: "فعّل إضافة ShellOS أو حدّثها على هذا المضيف.",
     },
     route: {
       loading: "جارٍ تحميل مساحة العمل",
