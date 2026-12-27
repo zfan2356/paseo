@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { useSidebarSurfaceStyles } from "@/components/sidebar-surface";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { bySizing, TOUCH_TARGET, type SizingValue } from "@/components/ui/control-geometry";
 import Captions from "lucide-react-native/icons/captions";
@@ -203,9 +204,10 @@ export const SIDEBAR_DISPLAY_MENU_TRIGGER_SIZE = {
   pointer: 28,
 } satisfies SizingValue;
 
-function renderTriggerIcon({ hovered }: { hovered: boolean }) {
+function TriggerIcon({ hovered }: { hovered: boolean }) {
+  const surfaceStyles = useSidebarSurfaceStyles();
   return (
-    <View style={[styles.triggerVisual, hovered && styles.triggerHovered]}>
+    <View style={[styles.triggerVisual, hovered && surfaceStyles.hover]}>
       <ThemedSettings2 size={14} uniProps={mutedIconMapping} />
     </View>
   );
@@ -218,6 +220,10 @@ function resolveMenuSort(preferences: Preferences, sessions: boolean) {
     sessions && preferences.workspaceSort === "manual" ? "created" : preferences.workspaceSort,
   );
   return { sortGrouping, sortChoice };
+}
+
+function renderTriggerIcon({ hovered }: { hovered: boolean }) {
+  return <TriggerIcon hovered={hovered} />;
 }
 
 export function SidebarDisplayPreferencesMenu({
@@ -254,9 +260,8 @@ export function SidebarDisplayPreferencesMenu({
   const showHostFilter = hosts.length > 1;
   // One project is the whole sidebar, so filtering to it is a no-op with a menu row attached.
   const showProjectFilter = allProjects.length > 1;
-  // Nothing to filter by means no row at all. The active-filter half is not redundant: the merged
-  // catalog only counts hosts that are online, so a host dropping off would otherwise take away
-  // the only way back to a filter that is still hiding workspaces.
+  // Nothing to filter by means no row at all. The active-filter half keeps a way back to a saved
+  // filter before any host's catalog has loaded.
   const showLabelFilter = labels.length > 0 || hasActiveSidebarLabelFilter(resolvedLabelFilter);
 
   const pages = useMemo<MenuPageDefinition[]>(() => {
@@ -985,9 +990,6 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: theme.borderRadius.md,
-  },
-  triggerHovered: {
-    backgroundColor: theme.colors.surfaceSidebarHover,
   },
   // The icon sits in a 14pt menu slot, so the fallback initial is sized down to match rather
   // than reusing the sidebar row's 16pt figure.

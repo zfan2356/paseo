@@ -26,9 +26,3 @@ export function resolveTerminalRestoreOptions(
     ...(input.canClaimSize && input.size ? { size: input.size } : {}),
   };
 }
-
-export function restoreSubscriptionSendsFrame(
-  restore: SubscribeTerminalRequest["restore"] | undefined,
-): boolean {
-  return restore !== undefined && restore.mode !== "live";
-}

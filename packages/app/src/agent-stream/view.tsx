@@ -132,6 +132,7 @@ import { isWeb } from "@/constants/platform";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { isLoadedHistoryWithinAutoLoadBudget } from "./history-start-pagination";
 import { useStreamHistoryWindow } from "./use-stream-history-window";
 import { PluginMarkdownSurface } from "@/plugins/markdown-surface";
 import { PluginTimelineItemView, useInstalledTimelineTransform } from "@/plugins/timeline";
@@ -341,16 +342,16 @@ function resolveBottomOverlayControlOffset(clearance: number | undefined): numbe
 
 /**
  * Owns the reader's turn disclosure. `expandedTurnHostIds` holds the turns the reader opened.
- * `unfoldedTurnHostIds` holds turns that ended while the reader had a tool call or group open
- * inside them: they stay as they ran, since folding would move the rows being read. Scroll
- * position never keeps a finished turn open; the reading anchor absorbs the fold.
+ * `unfoldedCallIds` holds call IDs from turns that ended while the reader had a tool call or
+ * group open inside them: those turns stay as they ran, since folding would move the rows being
+ * read. Scroll position never keeps a finished turn open; the reading anchor absorbs the fold.
  */
 function useTurnCollapseControl(input: {
   agentId: string;
   toolCallExpansion: ReturnType<typeof useAgentToolCallExpansion>;
 }) {
   const [expandedTurnHostIds, setExpandedTurnHostIds] = useState<ReadonlySet<string>>(new Set());
-  const [unfoldedTurnHostIds, setUnfoldedTurnHostIds] = useState<ReadonlySet<string>>(new Set());
+  const [unfoldedCallIds, setUnfoldedCallIds] = useState<ReadonlySet<string>>(new Set());
   const [trackedAgentId, setTrackedAgentId] = useState(input.agentId);
   const [trackedLiveTurn, setTrackedLiveTurn] = useState<LiveTurnInfo | null>(null);
 
@@ -360,16 +361,30 @@ function useTurnCollapseControl(input: {
         setTrackedAgentId(input.agentId);
         setTrackedLiveTurn(nextLiveTurn);
         if (expandedTurnHostIds.size > 0) setExpandedTurnHostIds(new Set());
-        if (unfoldedTurnHostIds.size > 0) setUnfoldedTurnHostIds(new Set());
+        if (unfoldedCallIds.size > 0) setUnfoldedCallIds(new Set());
         return;
       }
-      if (trackedLiveTurn?.hostId !== nextLiveTurn?.hostId) {
-        if (
-          trackedLiveTurn &&
-          !unfoldedTurnHostIds.has(trackedLiveTurn.hostId) &&
-          input.toolCallExpansion.hasOpenDisclosure(trackedLiveTurn.callIds)
-        ) {
-          setUnfoldedTurnHostIds(new Set(unfoldedTurnHostIds).add(trackedLiveTurn.hostId));
+      if (trackedLiveTurn === null && nextLiveTurn === null) return;
+      const sameRunningSegment =
+        trackedLiveTurn !== null &&
+        nextLiveTurn !== null &&
+        (trackedLiveTurn.segmentKey === nextLiveTurn.segmentKey ||
+          (trackedLiveTurn.callIds.length > 0 &&
+            nextLiveTurn.callIds.includes(trackedLiveTurn.callIds[0]!)));
+      if (!sameRunningSegment) {
+        if (trackedLiveTurn && input.toolCallExpansion.hasOpenDisclosure(trackedLiveTurn.callIds)) {
+          // Record the ended segment's own tool call IDs so it stays unfolded across both
+          // steering (same runtime turnId) and later older-page prompt arrival, without leaking
+          // onto a steered follow-up segment that inherits `turn:<turnId>`.
+          const next = new Set(unfoldedCallIds);
+          let changed = false;
+          for (const callId of trackedLiveTurn.callIds) {
+            if (!next.has(callId)) {
+              next.add(callId);
+              changed = true;
+            }
+          }
+          if (changed) setUnfoldedCallIds(next);
         }
         setTrackedLiveTurn(nextLiveTurn);
         return;
@@ -377,7 +392,8 @@ function useTurnCollapseControl(input: {
       if (
         trackedLiveTurn &&
         nextLiveTurn &&
-        trackedLiveTurn.callIds.length !== nextLiveTurn.callIds.length
+        (trackedLiveTurn.segmentKey !== nextLiveTurn.segmentKey ||
+          trackedLiveTurn.callIds.length !== nextLiveTurn.callIds.length)
       ) {
         setTrackedLiveTurn(nextLiveTurn);
       }
@@ -388,7 +404,7 @@ function useTurnCollapseControl(input: {
       input.toolCallExpansion,
       trackedAgentId,
       trackedLiveTurn,
-      unfoldedTurnHostIds,
+      unfoldedCallIds,
     ],
   );
 
@@ -402,7 +418,7 @@ function useTurnCollapseControl(input: {
     });
   }, []);
 
-  return { expandedTurnHostIds, unfoldedTurnHostIds, syncLiveTurn, setTurnExpanded };
+  return { expandedTurnHostIds, unfoldedCallIds, syncLiveTurn, setTurnExpanded };
 }
 
 // Keep entry/exit animations off on Android due to RN dispatchDraw crashes
@@ -446,6 +462,25 @@ function ScrollToBottomButton({
       </Animated.View>
     </View>
   );
+}
+
+function hasLeadingPartialTurnSummary(items: readonly StreamItem[]): boolean {
+  const first = items[0];
+  return first?.kind === "turn_summary" && first.isPartial === true;
+}
+
+function resolveOlderHistoryProgressKey(
+  remoteProgressKey: string | null,
+  historyWindowStart: number,
+  hasLocalHistory: boolean,
+): string | null {
+  if (hasLocalHistory) {
+    return `${remoteProgressKey ?? "local"}:${historyWindowStart}`;
+  }
+  if (remoteProgressKey === null) {
+    return null;
+  }
+  return `${remoteProgressKey}:${historyWindowStart}`;
 }
 
 const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamViewProps>(
@@ -618,8 +653,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       },
     );
 
-    // The in-flight turn forks with no boundary at all: `selectForkContextRows`
-    // projects the whole timeline when neither boundary field is given, so the
+    // The in-flight turn forks with no boundary at all: `buildAgentForkContextAttachment`
+    // walks back from the newest timeline row when neither boundary field is given, so the
     // fork carries everything up to now, including the response still streaming
     // in front of the user.
     const handleForkInFlightTurn: InFlightTurnForkHandler = useStableEvent(async (target) => {
@@ -643,7 +678,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       agentId,
       toolCallExpansion,
     });
-    const { expandedTurnHostIds, unfoldedTurnHostIds } = turnCollapse;
+    const { expandedTurnHostIds, unfoldedCallIds } = turnCollapse;
     const pendingPermissionItems = useMemo(
       () => Array.from(pendingPermissions.values()).filter((perm) => perm.agentId === agentId),
       [pendingPermissions, agentId],
@@ -660,10 +695,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           autoExpandReasoning,
           expandedTurnHostIds,
           processExpansion: intermediateProcessExpansionById,
-          unfoldedTurnHostIds,
+          unfoldedCallIds,
           isTurnActive,
           activeTurnId: effectiveTurnPresentation.turnId,
           hasPendingPermission: pendingPermissionItems.length > 0,
+          hasOlderHistory: remoteHasOlder,
         }),
       [
         presentStream,
@@ -675,9 +711,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         autoExpandReasoning,
         expandedTurnHostIds,
         intermediateProcessExpansionById,
-        unfoldedTurnHostIds,
+        unfoldedCallIds,
         isTurnActive,
         effectiveTurnPresentation.turnId,
+        remoteHasOlder,
       ],
     );
     turnCollapse.syncLiveTurn(presentation.turns.liveTurn);
@@ -693,7 +730,18 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     });
     const isLoadingOlder = remoteIsLoadingOlder;
     const hasOlder = hasLocalHistory || remoteHasOlder;
-    const progressKey = `${remoteProgressKey ?? "local"}:${historyWindowStart}`;
+    const leadingPartialTurn = hasLeadingPartialTurnSummary(
+      presentation.tail.length ? presentation.tail : presentation.head,
+    );
+    const canAutoLoadOlderHistory = useMemo(
+      () => !leadingPartialTurn && isLoadedHistoryWithinAutoLoadBudget(effectiveStreamItems),
+      [effectiveStreamItems, leadingPartialTurn],
+    );
+    const progressKey = resolveOlderHistoryProgressKey(
+      remoteProgressKey,
+      historyWindowStart,
+      hasLocalHistory,
+    );
 
     const baseRenderModel = useMemo(() => {
       return buildAgentStreamRenderModel({
@@ -747,7 +795,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       return {
         has: (messageId: string) => {
           const reportHost = presentation.reportHosts.get(messageId) ?? messageId;
-          const hostId = presentation.turns.hostIdByFoldedMessageId.get(reportHost);
+          const hostId = presentation.turns.disclosureKeyByFoldedMessageId.get(reportHost);
           if (hostId && !presentation.turns.summaryRowsByHostId.get(hostId)?.expanded) return false;
           return mountedHistoryMessageIds.has(reportHost) || liveHeadMessageIds.has(reportHost);
         },
@@ -836,7 +884,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     // Chat find reveals a match inside a collapsed turn by opening the turn first.
     const revealLoadedMessage = useStableEvent((messageId: string): boolean => {
       const reportHost = presentation.reportHosts.get(messageId) ?? messageId;
-      const hostId = presentation.turns.hostIdByFoldedMessageId.get(reportHost);
+      const hostId = presentation.turns.disclosureKeyByFoldedMessageId.get(reportHost);
       if (hostId && !presentation.turns.summaryRowsByHostId.get(hostId)?.expanded) {
         setTurnExpanded(hostId, true);
         return true;
@@ -1426,6 +1474,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                       onNearHistoryStart: loadOlder,
                       isLoadingOlderHistory: isLoadingOlder,
                       hasOlderHistory: hasOlder,
+                      isLocalHistoryReveal: hasLocalHistory,
+                      canAutoLoadOlderHistory,
                       olderHistoryProgressKey: progressKey,
                       scrollEnabled: streamScrollEnabled,
                       listStyle: stylesheet.list,

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { collectLinkedAgentIds } from "@/conversation-surface/leftover";
 import type { WorkspaceTerminals } from "@/screens/workspace/terminals/use-workspace-terminals";
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { useHasHydratedWorkspaces, useWorkspace } from "@/stores/session-store-hooks";
@@ -69,15 +70,14 @@ export function useReconcileWorkspaceTabs(
   const { agentVisibility, agentsHydrated } = input;
   const {
     hasSettled,
+    entries,
     isListed: terminalsHydrated,
     liveTerminalIds,
     standaloneTerminalIds,
   } = terminals;
   const { pendingCreations } = useWorkspaceScreenModel();
-  const { pendingTerminalIds, hasActivePendingTerminalCreate } = useSyncExternalStore(
-    pendingCreations.subscribe,
-    pendingCreations.getSnapshot,
-  );
+  const { pendingTerminalIds, pendingAgentIds, hasActivePendingTerminalCreate } =
+    useSyncExternalStore(pendingCreations.subscribe, pendingCreations.getSnapshot);
   const hasHydratedLayoutStore = useWorkspaceLayoutStoreHydrated();
   const pendingByDraftId = useCreateFlowStore((state) => state.pendingByDraftId);
   const reconcileTabs = useWorkspaceLayoutStore((state) => state.reconcileTabs);
@@ -98,10 +98,13 @@ export function useReconcileWorkspaceTabs(
       return pending?.serverId === serverId && pending.lifecycle === "active";
     });
 
+    const autoOpenAgentIds = new Set(agentVisibility.autoOpenAgentIds);
+    for (const id of pendingAgentIds) autoOpenAgentIds.delete(id);
+    for (const id of collectLinkedAgentIds(entries)) autoOpenAgentIds.delete(id);
     reconcileTabs(
       key,
       buildWorkspaceTabSnapshot({
-        agentVisibility,
+        agentVisibility: { ...agentVisibility, autoOpenAgentIds },
         agentsHydrated,
         terminalsHydrated,
         terminalsSettled: hasSettled,
@@ -121,6 +124,8 @@ export function useReconcileWorkspaceTabs(
     pendingByDraftId,
     key,
     reconcileTabs,
+    entries,
+    pendingAgentIds,
     liveTerminalIds,
     standaloneTerminalIds,
     pendingTerminalIds,

@@ -1,3 +1,4 @@
+import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { daemonConfigQueryKey } from "@/data/daemon-config";
@@ -85,7 +86,7 @@ describe("refreshUsageSource", () => {
     const key = usageReportsQueryKey("host");
     const poll = queryClient.fetchQuery({
       queryKey: key,
-      queryFn: () => listReports(queryClient, "host"),
+      queryFn: () => listReports(getHostRuntimeStore().getClient("host")!, queryClient, "host"),
     });
 
     await refreshUsageSource(queryClient, "host", "antigravity");

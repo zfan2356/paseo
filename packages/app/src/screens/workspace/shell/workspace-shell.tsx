@@ -70,7 +70,7 @@ export function WorkspaceShell({
   const explorerSidebarPaneId = useWorkspaceLayoutStore((state) =>
     selectExplorerSidebarPaneId(state, workspace.key),
   );
-  const { gate, layoutTabs, hasPullRequest, isTerminalCreateActive } = screen;
+  const { gate, layoutTabs, hasPullRequest } = screen;
   const { isGitCheckout } = screen.headerFields;
   const showCreateBrowserTab = commands.create.isBrowserSupported();
   const launcher = useMemo<NewTabLauncher>(
@@ -78,7 +78,6 @@ export function WorkspaceShell({
       showChanges: isGitCheckout,
       showPullRequest: hasPullRequest,
       showBrowser: showCreateBrowserTab,
-      terminalDisabled: isTerminalCreateActive,
       launch(selection, destination) {
         if (selection.kind === "code-browser") {
           setPickerWorkspace(workspace.key);
@@ -87,14 +86,7 @@ export function WorkspaceShell({
         commands.create.launch(selection, destination);
       },
     }),
-    [
-      workspace.key,
-      commands,
-      isTerminalCreateActive,
-      hasPullRequest,
-      isGitCheckout,
-      showCreateBrowserTab,
-    ],
+    [workspace.key, commands, hasPullRequest, isGitCheckout, showCreateBrowserTab],
   );
   // Named by slot: a rebound screen keeps its composer mounted, and the panels it anchored there.
   const portalHostName = `${FLOATING_PANEL_PORTAL_HOST_PREFIX}:${slotKey}`;

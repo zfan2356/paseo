@@ -1,6 +1,6 @@
 import {
   keepPreviousData,
-  skipToken,
+  QueryObserver,
   useQueries,
   useQuery,
   type QueryKey,
@@ -12,75 +12,6 @@ import {
 type QueryFnOption<TQueryFnData, TError, TData, TQueryKey extends QueryKey> = NonNullable<
   UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>["queryFn"]
 >;
-
-type ReplicaQueryInput<TQueryFnData, TError, TData, TQueryKey extends QueryKey> = Omit<
-  UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
-  | "gcTime"
-  | "initialData"
-  | "refetchOnMount"
-  | "refetchOnReconnect"
-  | "refetchOnWindowFocus"
-  | "staleTime"
->;
-
-type FetchQueryInput<TQueryFnData, TError, TData, TQueryKey extends QueryKey> = Omit<
-  UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
-  "initialData" | "placeholderData" | "queryFn" | "staleTime"
-> & {
-  dataShape: "list" | "value";
-  queryFn: QueryFnOption<TQueryFnData, TError, TData, TQueryKey>;
-} & (
-    | { staleTimeMs: number; immutableWhen?: never }
-    | { staleTimeMs?: never; immutableWhen: (data: TQueryFnData) => boolean }
-  );
-
-export function useReplicaQuery<
-  TQueryFnData,
-  TError = Error,
-  TData = TQueryFnData,
-  TQueryKey extends QueryKey = QueryKey,
->(
-  input: ReplicaQueryInput<TQueryFnData, TError, TData, TQueryKey>,
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> {
-  return useQuery(replicaQueryOptions(input), queryClient);
-}
-
-export type ReplicaQueriesInput<TData> = ReplicaQueryInput<TData, Error, TData, QueryKey>;
-
-export function useReplicaQueries<TData>(
-  inputs: ReplicaQueriesInput<TData>[],
-): UseQueryResult<TData, Error>[] {
-  return useQueries({ queries: inputs.map((input) => replicaQueryOptions(input)) });
-}
-
-export function useFetchQuery<
-  TQueryFnData,
-  TError = Error,
-  TData = TQueryFnData,
-  TQueryKey extends QueryKey = QueryKey,
->(
-  input: FetchQueryInput<TQueryFnData, TError, TData, TQueryKey>,
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> {
-  return useQuery(fetchQueryOptions(input), queryClient);
-}
-
-export type FetchQueriesInput<TData> = FetchQueryInput<TData, Error, TData, QueryKey> & {
-  /**
-   * Slot identity that retains the last resolved non-placeholder data across `queryKey` changes.
-   * `useQueries` matches observers by `queryHash`, so changing `queryKey` creates a fresh
-   * `QueryObserver` whose `keepPreviousData` receives no prior query; keying the slot here keeps
-   * SWR continuity without flashing empty while the next query loads.
-   */
-  retainKey?: string;
-};
-
-export function useFetchQueries<TData>(
-  inputs: FetchQueriesInput<TData>[],
-): UseQueryResult<TData, Error>[] {
-  return useQueries({ queries: inputs.map((input) => fetchQueryOptions(input)) });
-}
 
 type Freshness<TQueryFnData> =
   | {
@@ -130,8 +61,28 @@ export function useLocalQuery<
   return useQuery(withFreshness(input), queryClient);
 }
 
+export type LocalQueriesInput<TQueryFnData, TData = TQueryFnData> = LocalQueryInput<
+  TQueryFnData,
+  Error,
+  TData,
+  QueryKey
+>;
+
+/** `useLocalQuery` for a list of device or non-host reads. */
+export function useLocalQueries<TQueryFnData, TData = TQueryFnData>(
+  inputs: LocalQueriesInput<TQueryFnData, TData>[],
+  queryClient?: QueryClient,
+): UseQueryResult<TData, Error>[] {
+  return useQueries({ queries: inputs.map((input) => withFreshness(input)) }, queryClient);
+}
+
 /** Turns `ReadOptions` into the options React Query takes. */
-export function withFreshness<TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
+export function withFreshness<
+  TQueryFnData,
+  TError = Error,
+  TData = TQueryFnData,
+  TQueryKey extends QueryKey = QueryKey,
+>(
   input: LocalQueryInput<TQueryFnData, TError, TData, TQueryKey>,
 ): UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> {
   const { dataShape, staleTimeMs, immutableWhen, ...options } = input;
@@ -178,29 +129,20 @@ function untilInvalidated<TQueryFnData, TError, TData, TQueryKey extends QueryKe
   };
 }
 
-export function replicaQueryOptions<
+/**
+ * Keeps a query observed outside React, until the returned function is called. Observing it again
+ * after it was invalidated or failed while nothing did reads it again.
+ */
+export function observeQuery<
   TQueryFnData,
   TError = Error,
   TData = TQueryFnData,
   TQueryKey extends QueryKey = QueryKey,
 >(
-  input: ReplicaQueryInput<TQueryFnData, TError, TData, TQueryKey>,
-): UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> {
-  return {
-    ...input,
-    ...untilInvalidated<TQueryFnData, TError, TData, TQueryKey>(),
-    gcTime: Infinity,
-    queryFn: input.queryFn ?? skipToken,
-  };
-}
-
-export function fetchQueryOptions<
-  TQueryFnData,
-  TError = Error,
-  TData = TQueryFnData,
-  TQueryKey extends QueryKey = QueryKey,
->(
-  input: FetchQueryInput<TQueryFnData, TError, TData, TQueryKey>,
-): UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> {
-  return withFreshness(input);
+  input: LocalQueryInput<TQueryFnData, TError, TData, TQueryKey>,
+  queryClient: QueryClient,
+  onChange: () => void,
+): () => void {
+  const options = { ...withFreshness(input), refetchOnMount: true };
+  return new QueryObserver(queryClient, options).subscribe(onChange);
 }

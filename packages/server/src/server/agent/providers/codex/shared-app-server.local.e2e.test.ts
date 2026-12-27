@@ -13,7 +13,7 @@ import { CodexAppServerAgentClient } from "../codex-app-server-agent.js";
 import { CodexAppServerClient } from "./app-server-transport.js";
 import { CodexAppServerSocket } from "./shared-app-server.js";
 import { AgentManager } from "../../agent-manager.js";
-import { AgentStorage } from "../../agent-storage.js";
+import { TestAgentStorage } from "../../../test-utils/agent-storage.js";
 import { buildProviderRegistry } from "../../provider-registry.js";
 
 const ThreadResponse = z.object({
@@ -272,7 +272,7 @@ describe("shared Codex service", () => {
   test("publishes native-client activity through Paseo's managed running state", async () => {
     const fixture = await startFixture();
     const logger = createTestLogger();
-    const storage = new AgentStorage(path.join(fixture.root, "agents"), logger);
+    const storage = new TestAgentStorage(path.join(fixture.root, "agents"), logger);
     const manager = new AgentManager({
       clients: { codex: fixture.provider },
       registry: storage,

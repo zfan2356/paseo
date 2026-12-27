@@ -17,10 +17,15 @@ TUI view must be a real linked PTY running the provider CLI.
 
 ## Design
 
-- **To TUI**: the header switch calls `createTerminal({ agentId })` (or
-  reuses an existing linked conversation PTY) and retargets the same tab to
-  `{ kind: "terminal", terminalId }` via `replaceTabId`. The PTY launches
-  the provider CLI resuming `persistence.sessionId`, inheriting the
+- **To TUI** — the header switch reuses the linked PTY or queues its creation
+  with the agent ID and the current tab as the replacement destination. Hosts
+  with `terminalCreateWithId` accept a client-selected ID, so the tab can open
+  immediately and keep its identity on reconnect. Older hosts supply the ID
+  before the tab switches. The terminal list retains `linkedAgentId` from the
+  create response so the header can offer the return switch immediately.
+  Tab reconciliation skips automatic Agent opens while its PTY is pending or
+  listed. Closing the terminal releases that exclusion. The PTY launches the
+  provider CLI resuming `persistence.sessionId`, inheriting the
   provider's configured command prefix and env (custom wrappers,
   `CODEX_HOME`, …) so it resolves the same native session as the Agent
   runtime — independent of the detached worker's older environment. Cursor

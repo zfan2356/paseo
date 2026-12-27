@@ -27,6 +27,7 @@ const NO_TERMINALS: WorkspaceTerminals = {
   hasSettled: false,
   isListed: false,
   listedAt: 0,
+  entries: [],
   liveTerminalIds: [],
   standaloneTerminalIds: [],
 };

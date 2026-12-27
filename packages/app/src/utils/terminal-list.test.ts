@@ -51,6 +51,19 @@ describe("terminal-list", () => {
     ]);
   });
 
+  it("keeps the Agent link when the create response updates a listed TUI", () => {
+    const terminal = {
+      id: "term-1",
+      name: "Codex Conversation",
+      cwd: "/tmp/project",
+      linkedAgentId: "agent-1",
+    };
+    const added = upsertTerminalListEntry({ terminals: [], terminal });
+    const updated = upsertTerminalListEntry({ terminals: added, terminal });
+    expect(added[0]?.linkedAgentId).toBe("agent-1");
+    expect(updated[0]?.linkedAgentId).toBe("agent-1");
+  });
+
   it("preserves terminal titles from create responses", () => {
     const result = upsertTerminalListEntry({
       terminals: [],

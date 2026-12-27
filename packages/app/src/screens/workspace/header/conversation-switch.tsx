@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
 import { withUnistyles } from "react-native-unistyles";
@@ -23,24 +23,24 @@ import {
 const ThemedArrowLeftRight = withUnistyles(ArrowLeftRight);
 const foreground = (theme: Theme) => ({ color: theme.colors.foreground });
 const muted = (theme: Theme) => ({ color: theme.colors.foregroundExtraMuted });
-const EMPTY_TERMINALS: ListTerminalsPayload["terminals"] = [];
 
 export function useConversationSwitch(screen: WorkspaceScreenState) {
   const { t } = useTranslation();
   const toast = useToast();
   const { serverId, workspaceId, key } = useWorkspaceRef();
-  const { commands } = useWorkspaceScreenModel();
+  const { commands, pendingCreations } = useWorkspaceScreenModel();
+  const { hasActivePendingTerminalCreate } = useSyncExternalStore(
+    pendingCreations.subscribe,
+    pendingCreations.getSnapshot,
+  );
   const activeTab = screen.focusedPane.activeTab?.descriptor ?? null;
   const workspaceDirectory = useWorkspaceDirectory(serverId, workspaceId) ?? null;
   const queryKey = buildTerminalsQueryKey(serverId, workspaceDirectory, workspaceId);
-  // The screen observes this list. Read the linked agent IDs from the same replica.
-  const terminals =
-    queryClient.getQueryData<ListTerminalsPayload>(queryKey)?.terminals ?? EMPTY_TERMINALS;
   const { chrome, onToggle } = useWorkspaceConversationSurface({
     activeTab,
     serverId,
     tabs: screen.layoutTabs.uiTabs,
-    terminals,
+    terminals: screen.terminals.entries,
     workspaceDirectory,
     client: useHostRuntimeClient(serverId),
     isConnected: useHostRuntimeIsConnected(serverId),
@@ -49,7 +49,7 @@ export function useConversationSwitch(screen: WorkspaceScreenState) {
       serverId,
       "codexConversationViewSwitch",
     ),
-    isCreatePending: screen.isTerminalCreateActive,
+    isCreatePending: hasActivePendingTerminalCreate,
     onOpenConversationTerminal({ agentId, terminalId, replaceTabId }) {
       if (terminalId) {
         commands.tabs.replace(replaceTabId, { kind: "terminal", terminalId });

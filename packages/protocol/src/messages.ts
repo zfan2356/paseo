@@ -4,6 +4,7 @@ import {
   AgentQueueCollection,
   ArchivedAgentHead,
   ArchivedWorkspaceHead,
+  LiveHeartbeatCollection,
 } from "./sync/resources.js";
 import {
   DAEMON_PERMISSIONS,
@@ -189,6 +190,7 @@ import {
   ChatReadResponseSchema,
   ChatWaitResponseSchema,
 } from "./chat/rpc-schemas.js";
+import { ScheduleSummarySchema } from "./schedule/types.js";
 import {
   ScheduleCreateRequestSchema,
   ScheduleListRequestSchema,
@@ -2599,11 +2601,13 @@ export type QueuedAgentMessagePayload = z.infer<typeof QueuedAgentMessagePayload
 
 export { AgentQueueCollection };
 
+export const AgentQueueMetaSchema = z.object({ held: z.boolean() });
+
 const AgentQueueSyncSchemas = defineSyncCollectionSchemas({
   resource: AgentQueueCollection,
   args: z.object({ agentId: z.string() }),
   item: QueuedAgentMessagePayloadSchema,
-  meta: z.object({ held: z.boolean() }),
+  meta: AgentQueueMetaSchema,
 });
 
 export const AgentQueueSyncRequestMessageSchema = AgentQueueSyncSchemas.request;
@@ -3009,6 +3013,18 @@ const ArchivedAgentHeadSyncSchemas = defineSyncCollectionSchemas({
 export const ArchivedAgentHeadSyncRequestMessageSchema = ArchivedAgentHeadSyncSchemas.request;
 export const ArchivedAgentHeadSyncResponseMessageSchema = ArchivedAgentHeadSyncSchemas.response;
 export const ArchivedAgentHeadUpdateMessageSchema = ArchivedAgentHeadSyncSchemas.update;
+
+export { LiveHeartbeatCollection };
+
+const LiveHeartbeatSyncSchemas = defineSyncCollectionSchemas({
+  resource: LiveHeartbeatCollection,
+  args: z.object({}),
+  item: ScheduleSummarySchema,
+});
+
+export const LiveHeartbeatSyncRequestMessageSchema = LiveHeartbeatSyncSchemas.request;
+export const LiveHeartbeatSyncResponseMessageSchema = LiveHeartbeatSyncSchemas.response;
+export const LiveHeartbeatUpdateMessageSchema = LiveHeartbeatSyncSchemas.update;
 
 export const WorkspaceArchiveListResponseSchema = z.object({
   type: z.literal("workspace.archive.list.response"),
@@ -4503,6 +4519,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentQueueSyncRequestMessageSchema,
   ArchivedWorkspaceHeadSyncRequestMessageSchema,
   ArchivedAgentHeadSyncRequestMessageSchema,
+  LiveHeartbeatSyncRequestMessageSchema,
   AgentQueueWithdrawRequestMessageSchema,
   AgentQueuePromoteRequestMessageSchema,
   ProviderSubagentTimelineRequestMessageSchema,
@@ -5134,6 +5151,10 @@ export const ServerInfoStatusPayloadSchema = z
         projectCustomIcon: z.boolean().optional(),
         // COMPAT(unarchiveAgent): added in v0.23.0, remove gate after 2027-06-16.
         unarchiveAgent: z.boolean().optional(),
+        // COMPAT(syncErrorCodes): added in v0.23.0, remove gate after 2027-06-26.
+        syncErrorCodes: z.boolean().optional(),
+        // COMPAT(liveHeartbeats): added in v0.23.0, remove gate after 2027-06-26.
+        liveHeartbeats: z.boolean().optional(),
         // COMPAT(providerSubagentArchive): added in v0.23.0, remove gate after 2027-06-16.
         providerSubagentArchive: z.boolean().optional(),
         // COMPAT(fsEntryOps): added in v0.3.0, remove gate after 2027-02-08.
@@ -5580,6 +5601,8 @@ export const AgentStreamMessageSchema = z.object({
     timestamp: z.string(),
     // Present for timeline events. Maps 1:1 to canonical in-memory timeline rows.
     seq: z.number().int().nonnegative().optional(),
+    // The seq where the row this event updates starts. Absent from hosts that do not send it.
+    seqStart: z.number().int().nonnegative().optional(),
     epoch: z.string().optional(),
   }),
 });
@@ -6193,6 +6216,8 @@ export const FetchAgentTimelineResponseMessageSchema = z.object({
     retirements: z.array(AgentTimelineRetirementSchema).optional(),
     /** Seq of the latest active provider_switch marker, or 0 if never switched. */
     activeSegmentStartSeq: z.number().int().nonnegative().optional(),
+    /** Total active projected entries in the timeline, read in O(1) from stored metadata. */
+    totalCount: z.number().int().nonnegative().optional(),
     error: z.string().nullable(),
   }),
 });
@@ -9280,6 +9305,8 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ArchivedWorkspaceHeadUpdateMessageSchema,
   ArchivedAgentHeadSyncResponseMessageSchema,
   ArchivedAgentHeadUpdateMessageSchema,
+  LiveHeartbeatSyncResponseMessageSchema,
+  LiveHeartbeatUpdateMessageSchema,
   SetAgentTimelineSubscriptionResponseMessageSchema,
   AgentAttentionRequiredMessageSchema,
   AgentForkContextResponseMessageSchema,

@@ -31,13 +31,12 @@ async function expectCompactHeaderGlyphs(page: Page) {
         );
       }).length,
   );
-  const outline = await switcher.locator("div").evaluateAll((nodes) =>
-    nodes.some((node) => {
-      const style = getComputedStyle(node);
-      return parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== "rgba(0, 0, 0, 0)";
-    }),
-  );
-  expect({ lines, outline }).toEqual({ lines: 3, outline: true });
+  expect(lines).toBe(3);
+  const outline = switcher.locator("svg rect");
+  await expect(outline).toBeVisible();
+  await expect(outline).toHaveCSS("stroke", /^rgb\(/);
+  await expect(outline).toHaveCSS("stroke-width", /^[1-9]/);
+  await expect(switcher.getByText(/^\d+\+?$/)).toBeVisible();
 }
 
 for (const scenario of [

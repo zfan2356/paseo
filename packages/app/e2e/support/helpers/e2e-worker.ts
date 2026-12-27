@@ -14,6 +14,7 @@ export interface E2EWorkerOptions {
   forkProviders?: string[];
   includeCodexTheme?: boolean;
   injectPaseoTools?: boolean;
+  isolateHome?: boolean;
   daemonConfig?: Record<string, unknown>;
   environment?: Record<string, string>;
 }
@@ -199,6 +200,7 @@ export async function startE2EWorker(
       includeCodexTheme: options.includeCodexTheme,
       paseoHome,
       preserveHome,
+      isolateHome: options.isolateHome,
       environment: {
         NODE_ENV: "development",
         PATH: `${fakeEditorBin}${path.delimiter}${process.env.PATH ?? ""}`,
@@ -211,6 +213,7 @@ export async function startE2EWorker(
     process.env.E2E_DAEMON_PORT = String(daemon.port);
     process.env.E2E_SERVER_ID = daemon.serverId;
     process.env.E2E_PASEO_HOME = daemon.paseoHome;
+    process.env.E2E_DAEMON_HOME = daemon.home;
     process.env.E2E_EDITOR_RECORD_PATH = editorRecordPath;
     delete process.env.E2E_RELAY_PORT;
     delete process.env.E2E_RELAY_DAEMON_PUBLIC_KEY;

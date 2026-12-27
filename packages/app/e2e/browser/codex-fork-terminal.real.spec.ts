@@ -87,6 +87,8 @@ test.describe("Codex conversation view switch", () => {
       });
       await expect.poll(terminalText, { timeout: 90_000 }).toContain("TUI_SIDE_SENTINEL");
 
+      await expect(viewToggle).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`workspace-tab-agent_${agent.id}`)).toHaveCount(0);
       await viewToggle.click();
       await expectComposerVisible(page, { timeout: 30_000 });
       await expect(page.getByTestId("conversation-surface-agent")).toBeVisible({ timeout: 10_000 });

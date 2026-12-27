@@ -3,7 +3,7 @@ import { listReports, usageReportsQueryKey, useUsageHosts } from "@/usage/querie
 import type { UsageReportEntry } from "@/usage/types";
 import { daemonConfigQueryKey } from "@/data/daemon-config";
 import type { MutableDaemonConfig } from "@getpaseo/protocol/messages";
-import { useFetchQueries, useReplicaQueries } from "@/data/query";
+import { useHostQueries } from "@/data/host-query";
 import { getDesktopHost } from "@/desktop/host";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import type { MenuBarQuotaReport } from "../../../../desktop/src/features/menu-bar/quotas";
@@ -39,25 +39,25 @@ export function useMenuBarQuotas(): MenuBarQuotaReport[] {
   const hosts = useUsageHosts();
   const desktop = getDesktopHost();
   const enabled = desktop?.platform === "darwin" && Boolean(desktop.menuBar);
-  const configQueries = useReplicaQueries<MutableDaemonConfig>(
+  const configQueries = useHostQueries<MutableDaemonConfig>(
     hosts.map((host) => {
       const client = getHostRuntimeStore().getClient(host.serverId);
       return {
+        serverId: host.serverId,
         queryKey: daemonConfigQueryKey(host.serverId),
         enabled:
           enabled &&
           host.isConnected &&
           client?.getLastServerInfoMessage()?.features?.usageSetting === true,
-        pushEvent: "status:daemon_config_changed",
-        queryFn: async () => {
-          if (!client) throw new Error("主机未连接。");
-          return (await client.getDaemonConfig()).config;
-        },
+        dataShape: "value" as const,
+        staleTimeMs: "untilInvalidated" as const,
+        read: async (hostClient) => (await hostClient.getDaemonConfig()).config,
       };
     }),
   );
-  useFetchQueries<UsageReportEntry[]>(
+  useHostQueries<UsageReportEntry[]>(
     hosts.map((host, index) => ({
+      serverId: host.serverId,
       queryKey: usageReportsQueryKey(host.serverId),
       enabled:
         enabled &&
@@ -73,36 +73,21 @@ export function useMenuBarQuotas(): MenuBarQuotaReport[] {
       refetchIntervalInBackground: true,
       retry: false,
       notifyOnChangeProps: "all",
-      queryFn: () => listReports(queryClient, host.serverId),
+      read: (client) => listReports(client, queryClient, host.serverId),
     })),
   );
-  useFetchQueries<MenuBarQuotaReport>(
+  useHostQueries<MenuBarQuotaReport>(
     hosts.map((host) => ({
-      queryKey: [
-        "menu-bar",
-        "magpie-quotas",
-        host.serverId,
-        host.isConnected ? "online" : "offline",
-      ],
-      enabled: enabled && host.isConnected,
+      serverId: host.serverId,
+      queryKey: ["menu-bar", "magpie-quotas", host.serverId, "online"],
+      enabled,
       dataShape: "value",
       staleTimeMs: 60_000,
       refetchInterval: (query) => (query.state.data?.state === "unavailable" ? 10_000 : 60_000),
       refetchIntervalInBackground: true,
       retry: false,
       notifyOnChangeProps: "all",
-      queryFn: async () => {
-        const client = getHostRuntimeStore().getClient(host.serverId);
-        if (!client)
-          return {
-            hostId: host.serverId,
-            hostLabel: host.label,
-            state: "unavailable",
-            checkedAt: 0,
-            accounts: [],
-          };
-        return fetchMenuBarQuota({ hostId: host.serverId, hostLabel: host.label, client });
-      },
+      read: (client) => fetchMenuBarQuota({ hostId: host.serverId, hostLabel: host.label, client }),
     })),
   );
   return hosts.map((host) => readMenuBarQuota(host, host.isConnected));

@@ -1,7 +1,7 @@
 import { contextSnapshotForHost } from "./model";
 import { useEffect, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useReplicaQueries } from "@/data/query";
+import { skipToken, useQueryClient } from "@tanstack/react-query";
+import { useHostQueries } from "@/data/host-query";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { SessionContext } from "@getpaseo/protocol/session-context";
 export type ContextSnapshot =
@@ -19,11 +19,14 @@ export interface ContextTarget {
 }
 export function useSessionContexts(targets: ContextTarget[]) {
   const cache = useQueryClient();
-  const queries = useReplicaQueries<ContextSnapshot>(
+  const queries = useHostQueries<ContextSnapshot>(
     targets.map((target) => ({
       queryKey: contextKey(target.serverId, target.agentId),
+      serverId: target.serverId,
+      dataShape: "value",
+      staleTimeMs: "untilInvalidated",
       enabled: false,
-      pushEvent: "agent.context.update",
+      read: skipToken,
     })),
   );
   useEffect(() => {

@@ -9,7 +9,12 @@ import {
   type ToolCallDetailLevel,
   type ToolCallDetailProjection,
 } from "@/tool-calls/detail-level/projection";
-import { finalizeActiveThoughts, type StreamItem, type UserMessageItem } from "@/types/stream";
+import {
+  getStreamItemMessageId,
+  finalizeActiveThoughts,
+  type StreamItem,
+  type UserMessageItem,
+} from "@/types/stream";
 import { collapseTurns, type ProcessExpansion, type TurnCollapse } from "./turn-collapse/model";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import { createAgentReportProjection } from "./agent-reports/model";
@@ -23,11 +28,13 @@ interface PresentationInput {
   /** User messages whose collapsed turn the reader opened. */
   expandedTurnHostIds: ReadonlySet<string>;
   processExpansion?: ReadonlyMap<string, ProcessExpansion>;
-  /** User messages whose turn ended with a tool call or group open and stays as it ran. */
-  unfoldedTurnHostIds?: ReadonlySet<string>;
+  /** Call IDs from turns that ended with a tool call or group open and stay as they ran. */
+  unfoldedCallIds?: ReadonlySet<string>;
   isTurnActive: boolean;
   activeTurnId?: string | null;
   hasPendingPermission?: boolean;
+  /** True when older rows exist above the loaded timeline. */
+  hasOlderHistory?: boolean;
 }
 
 export interface StreamPresentation extends ToolCallDetailProjection {
@@ -57,7 +64,7 @@ const NO_COLLAPSED_TURNS: StreamPresentation["turns"] = collapseTurns({
   tail: [],
   isLatestTurnOpen: false,
   expandedHostIds: NO_HOSTS,
-  unfoldedHostIds: NO_HOSTS,
+  unfoldedCallIds: NO_HOSTS,
   getGroupedCalls: () => undefined,
   previousSummaryRowsByHostId: new Map(),
 });
@@ -124,8 +131,9 @@ export function createStreamPresentation() {
   let historyGroupHosts: ReadonlyMap<string, string> = new Map();
   let collapsedSource: StreamItem[] | undefined;
   let collapsedIsLatestTurnOpen = false;
+  let collapsedHasOlderHistory = false;
   let collapsedExpandedHostIds: ReadonlySet<string> | undefined;
-  let collapsedUnfoldedHostIds: ReadonlySet<string> | undefined;
+  let collapsedUnfoldedCallIds: ReadonlySet<string> | undefined;
   let collapsed: TurnCollapse | undefined;
   let summaryRowsByHostId = NO_COLLAPSED_TURNS.summaryRowsByHostId;
   let processCache:
@@ -133,6 +141,7 @@ export function createStreamPresentation() {
         tail: StreamItem[];
         head: StreamItem[];
         expansion: PresentationInput["processExpansion"];
+        hasOlderHistory?: boolean;
         active: boolean;
         turnId: PresentationInput["activeTurnId"];
         result: ReturnType<typeof collapseProcess>;
@@ -155,6 +164,7 @@ export function createStreamPresentation() {
       processCache &&
       processCache.tail === projection.tail &&
       processCache.expansion === input.processExpansion &&
+      processCache.hasOlderHistory === input.hasOlderHistory &&
       processCache.active === input.isTurnActive &&
       processCache.turnId === input.activeTurnId &&
       last &&
@@ -176,6 +186,7 @@ export function createStreamPresentation() {
       tail: projection.tail,
       head: projection.head,
       expansion: input.processExpansion,
+      hasOlderHistory: input.hasOlderHistory,
       active: input.isTurnActive,
       turnId: input.activeTurnId,
       result,
@@ -197,26 +208,30 @@ export function createStreamPresentation() {
       input.isTurnActive,
       input.activeTurnId,
     );
+    const hasOlderHistory = Boolean(input.hasOlderHistory);
     if (
       !collapsed ||
       collapsedSource !== projection.tail ||
       collapsedIsLatestTurnOpen !== isLatestTurnOpen ||
+      collapsedHasOlderHistory !== hasOlderHistory ||
       collapsedExpandedHostIds !== input.expandedTurnHostIds ||
-      collapsedUnfoldedHostIds !== (input.unfoldedTurnHostIds ?? NO_HOSTS)
+      collapsedUnfoldedCallIds !== (input.unfoldedCallIds ?? NO_HOSTS)
     ) {
       collapsed = collapseTurns({
         tail: projection.tail,
         isLatestTurnOpen,
+        hasOlderHistory,
         expandedHostIds: input.expandedTurnHostIds,
-        unfoldedHostIds: input.unfoldedTurnHostIds ?? NO_HOSTS,
+        unfoldedCallIds: input.unfoldedCallIds ?? NO_HOSTS,
         getGroupedCalls: (itemId) => projection.groupsByHostId.get(itemId)?.run.calls,
         previousSummaryRowsByHostId: summaryRowsByHostId,
       });
       summaryRowsByHostId = collapsed.summaryRowsByHostId;
       collapsedSource = projection.tail;
       collapsedIsLatestTurnOpen = isLatestTurnOpen;
+      collapsedHasOlderHistory = hasOlderHistory;
       collapsedExpandedHostIds = input.expandedTurnHostIds;
-      collapsedUnfoldedHostIds = input.unfoldedTurnHostIds ?? NO_HOSTS;
+      collapsedUnfoldedCallIds = input.unfoldedCallIds ?? NO_HOSTS;
     }
     const { tail, ...turns } = collapsed;
     if (turns.nestedItemIds.size === 0) return { ...projection, tail, turns };
@@ -295,8 +310,8 @@ export function createStreamPresentation() {
           const groupHost =
             liveGroupHosts.get(reportHost) ?? retainedGroupHosts.get(reportHost) ?? reportHost;
           return (
-            result.turns.hostIdByHiddenRowId.get(reportHost) ??
-            result.turns.hostIdByHiddenRowId.get(groupHost) ??
+            result.turns.replacementRowIdByHiddenRowId.get(reportHost) ??
+            result.turns.replacementRowIdByHiddenRowId.get(groupHost) ??
             (groupHost === id ? undefined : groupHost)
           );
         },
@@ -333,16 +348,21 @@ function collapseProcess(
     tail: all,
     isLatestTurnOpen,
     expandedHostIds: input.expandedTurnHostIds,
-    unfoldedHostIds: NO_HOSTS,
+    hasOlderHistory: input.hasOlderHistory,
+    unfoldedCallIds: NO_HOSTS,
     getGroupedCalls: (id) => projection.groupsByHostId.get(id)?.run.calls,
     process: true,
     processExpansion: input.processExpansion,
     previousSummaryRowsByHostId,
   });
   const headIds = new Set(projection.head.map((item) => item.id));
-  const firstLiveRow = rows.findIndex((item) =>
-    headIds.has(item.kind === "turn_summary" ? item.hostId : item.id),
-  );
+  // A promptless run starting in the head can replace its very first row with a summary.
+  const first = projection.head[0];
+  if (first && (!projection.tail.length || isTurnBoundary(projection.tail.at(-1)!, first))) {
+    const key = turns.disclosureKeyByFoldedMessageId.get(getStreamItemMessageId(first));
+    if (key) headIds.add(`turn-summary:${key}`);
+  }
+  const firstLiveRow = rows.findIndex((item) => headIds.has(item.id));
   return {
     ...projection,
     tail: firstLiveRow === -1 ? rows : rows.slice(0, firstLiveRow),

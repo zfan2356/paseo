@@ -1,12 +1,11 @@
+import { View } from "react-native";
+import { publishChromeClearance, workspaceChromeSlot } from "@/fork/materials/floating-layout";
 import { ConversationSwitchContext, useConversationSwitch } from "../header/conversation-switch";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { supportsStreamTopOverlay } from "@/agent-stream/top-overlay";
 import { useComposerTabFullscreen } from "@/composer/editing-session";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import {
-  AdaptiveWorkspaceChrome,
-  type WorkspaceCompactHeaderTabs,
-} from "@/screens/workspace/adaptive-workspace-chrome";
+import type { WorkspaceCompactHeaderTabs } from "@/screens/workspace/adaptive-workspace-chrome";
 import { rendersSplitPanes, WorkspaceBody } from "@/screens/workspace/body";
 import type { useWorkspaceExplorerControls } from "@/screens/workspace/explorer-sidebar";
 import { WorkspaceCompactHeader, WorkspaceHeader } from "@/screens/workspace/header";
@@ -19,6 +18,7 @@ import { isWorkspaceDirectoryMissing } from "@/screens/workspace/workspace-selec
 import { WorkspaceSheets } from "@/screens/workspace/workspace-sheets";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import { useCenterChromeLayout } from "@/shell-layout/provider";
+import type { ShellHeaderVariant } from "@/shell-layout/types";
 import { useWorkspace } from "@/stores/session-store-hooks";
 import { useWorkspaceRef, useWorkspaceScreenModel } from "@/workspace/context";
 import { useIsExplorerSidebarOpen } from "@/workspace-tabs/explorer-sidebar";
@@ -29,16 +29,6 @@ import { useIsExplorerSidebarOpen } from "@/workspace-tabs/explorer-sidebar";
  */
 function floatsHeaderOverContent(activeTab: WorkspaceTabDescriptor | null): boolean {
   return supportsStreamTopOverlay && (activeTab?.kind === "agent" || activeTab?.kind === "draft");
-}
-
-/** A fullscreen composer covers the compact header; the column lays out without it. */
-function resolveCompactHeaderLayout(input: {
-  header: ReactNode;
-  activeTab: WorkspaceTabDescriptor | null;
-  composerFullscreen: boolean;
-}): { header: ReactNode; floating: boolean } {
-  if (input.composerFullscreen) return { header: null, floating: false };
-  return { header: input.header, floating: floatsHeaderOverContent(input.activeTab) };
 }
 
 function resolveCenterColumnChromeState(input: {
@@ -54,13 +44,33 @@ function resolveCenterColumnChromeState(input: {
       : ("both" as const);
   const floating =
     input.isMobile && !input.rendersDesktopSplitContent && input.compactHeaderFloating;
-  let headerMode: "none" | "compact" | "adaptive" = "adaptive";
-  if (input.rendersDesktopSplitContent) {
-    headerMode = "none";
-  } else if (input.isMobile) {
-    headerMode = "compact";
-  }
-  return { corners, floating, headerMode };
+  return { corners, floating, hasHeader: !input.rendersDesktopSplitContent };
+}
+
+/**
+ * Single stable header root for `WorkspaceCenter` across compact <-> wide transitions.
+ * Keeping `compactHeader` at slot 0 instead of swapping `<WorkspaceCompactHeader>` vs
+ * `<AdaptiveWorkspaceChrome>` avoids unmounting the header host and tab-switcher state when
+ * crossing the 600pt boundary.
+ */
+export function WorkspaceCenterHeader({
+  hideCompactHeader,
+  compactHeader,
+  mainHeader,
+  tabs,
+}: {
+  hideCompactHeader: boolean;
+  compactHeader: ReactNode;
+  mainHeader: ReactNode;
+  tabs: ReactNode;
+}) {
+  return (
+    <>
+      {hideCompactHeader ? null : compactHeader}
+      {mainHeader}
+      {tabs}
+    </>
+  );
 }
 
 /** The workspace's center column: its header, its panes and, on compact, its sheets. */
@@ -73,15 +83,7 @@ export function WorkspaceCenter({
   isFocused: boolean;
   explorerControls: ReturnType<typeof useWorkspaceExplorerControls>;
 }) {
-  const {
-    focusedPane,
-    gate,
-    headerFields,
-    terminals,
-    isTerminalCreateActive,
-    showWorkspaceSetup,
-    openSetupTab,
-  } = screen;
+  const { focusedPane, gate, headerFields, terminals, showWorkspaceSetup, openSetupTab } = screen;
   const conversationSwitch = useConversationSwitch(screen);
   const { liveTerminalIds } = terminals;
   const { serverId, workspaceId, key: workspaceKey } = useWorkspaceRef();
@@ -102,6 +104,7 @@ export function WorkspaceCenter({
     () => focusedPane.tabs.map((tab) => tab.descriptor),
     [focusedPane.tabs],
   );
+  const composerFullscreen = useComposerTabFullscreen(workspaceKey, activeTabId);
 
   const renderMainHeader = useCallback(
     () => (
@@ -126,15 +129,14 @@ export function WorkspaceCenter({
   const renderCompactHeader = useCallback(
     (
       paneTabs: WorkspaceCompactHeaderTabs | null,
-      headerVariant: "compact" | "full" = "compact",
+      headerVariant: ShellHeaderVariant = "compact",
     ) => (
       <WorkspaceCompactHeader
         headerVariant={headerVariant}
-        isFocused={isFocused}
+        isFocused={gate.isPaneRouteFocused}
         fields={headerFields}
         paneTabs={paneTabs}
         liveTerminalIds={liveTerminalIds}
-        createTerminalDisabled={isTerminalCreateActive}
         explorerAction={explorerControls.compactAction}
         inDesktopTitlebar={explorerControls.inDesktopTitlebar}
         showWorkspaceSetup={showWorkspaceSetup}
@@ -143,10 +145,9 @@ export function WorkspaceCenter({
       />
     ),
     [
-      isFocused,
+      gate.isPaneRouteFocused,
       headerFields,
       liveTerminalIds,
-      isTerminalCreateActive,
       explorerControls.compactAction,
       explorerControls.inDesktopTitlebar,
       showWorkspaceSetup,
@@ -166,12 +167,10 @@ export function WorkspaceCenter({
     }),
     [tabs, activeTabId, commands],
   );
-  const compactHeader = renderCompactHeader(focusedPaneHeaderTabs);
-  const compactHeaderLayout = resolveCompactHeaderLayout({
-    header: compactHeader,
-    activeTab: activeTabDescriptor,
-    composerFullscreen: useComposerTabFullscreen(workspaceKey, activeTabId),
-  });
+  const effectiveHeaderVariant: ShellHeaderVariant =
+    isMobile || centerChrome.headerVariant === "compact" ? "compact" : "full";
+  const hideCompactHeader = isMobile && composerFullscreen;
+  const compactHeaderFloating = !composerFullscreen && floatsHeaderOverContent(activeTabDescriptor);
   const rendersDesktopSplitContent = rendersSplitPanes({
     hasLayout: screen.layoutTabs.workspaceLayout !== null,
     isMissingWorkspaceDirectory,
@@ -182,46 +181,63 @@ export function WorkspaceCenter({
     rendersDesktopSplitContent,
     isExplorerSidebarShowing,
     desktopFocusModeEnabled,
-    compactHeaderFloating: compactHeaderLayout.floating,
+    compactHeaderFloating,
   });
   // Renders nothing where panes own their sheets, so the column's topology never changes.
   const sheets = useMemo(() => <WorkspaceSheets key={workspaceKey} />, [workspaceKey]);
+  const tabsNode = useMemo(
+    () =>
+      effectiveHeaderVariant === "full" && shouldRenderDesktopPaneFallback ? (
+        <WorkspaceTabs
+          key={workspaceKey}
+          paneId={focusedPaneId}
+          isFocused={isFocused}
+          tabs={tabs}
+          activeTabId={activeTabDescriptor?.tabId ?? null}
+          focusModeEnabled={desktopFocusModeEnabled}
+          availableWidth={centerChrome.tabRailWidth}
+        />
+      ) : null,
+    [
+      effectiveHeaderVariant,
+      shouldRenderDesktopPaneFallback,
+      workspaceKey,
+      focusedPaneId,
+      isFocused,
+      tabs,
+      activeTabDescriptor?.tabId,
+      desktopFocusModeEnabled,
+      centerChrome.tabRailWidth,
+    ],
+  );
   const header = useMemo(() => {
-    if (chromeState.headerMode === "none") return null;
-    if (chromeState.headerMode === "compact") return compactHeaderLayout.header;
+    if (!chromeState.hasHeader) return null;
+    const isFull = effectiveHeaderVariant === "full";
+    const compactHeaderNode = renderCompactHeader(focusedPaneHeaderTabs, effectiveHeaderVariant);
+    const mainHeaderNode = isFull ? renderMainHeader() : null;
     return (
-      <AdaptiveWorkspaceChrome compactHeader={compactHeader} materialTab={activeTabDescriptor}>
-        {renderCompactHeader(focusedPaneHeaderTabs, "full")}
-        {renderMainHeader()}
-
-        {shouldRenderDesktopPaneFallback ? (
-          <WorkspaceTabs
-            key={workspaceKey}
-            paneId={focusedPaneId}
-            isFocused={isFocused}
-            tabs={tabs}
-            activeTabId={activeTabDescriptor?.tabId ?? null}
-            focusModeEnabled={desktopFocusModeEnabled}
-            availableWidth={centerChrome.tabRailWidth}
-          />
-        ) : null}
-      </AdaptiveWorkspaceChrome>
+      <View
+        onLayout={isMobile ? undefined : publishChromeClearance}
+        dataSet={isMobile ? undefined : workspaceChromeSlot(activeTabDescriptor)}
+      >
+        <WorkspaceCenterHeader
+          hideCompactHeader={hideCompactHeader}
+          compactHeader={compactHeaderNode}
+          mainHeader={mainHeaderNode}
+          tabs={tabsNode}
+        />
+      </View>
     );
   }, [
-    chromeState.headerMode,
-    compactHeaderLayout.header,
-    compactHeader,
+    activeTabDescriptor,
+    isMobile,
+    chromeState.hasHeader,
+    effectiveHeaderVariant,
+    hideCompactHeader,
     renderCompactHeader,
     focusedPaneHeaderTabs,
     renderMainHeader,
-    shouldRenderDesktopPaneFallback,
-    focusedPaneId,
-    isFocused,
-    tabs,
-    activeTabDescriptor,
-    desktopFocusModeEnabled,
-    centerChrome.tabRailWidth,
-    workspaceKey,
+    tabsNode,
   ]);
 
   // Compact sheets escape to the app overlay host, above both sidebars.
@@ -246,7 +262,7 @@ export function WorkspaceCenter({
           hasHydratedAgents={screen.agentsHydrated}
           hasLoadedTerminals={terminals.hasSettled}
           switchDestination={screen.switchDestination}
-          hideCompactHeader={isMobile && compactHeaderLayout.header === null}
+          hideCompactHeader={hideCompactHeader}
           renderMainHeader={renderMainHeader}
           renderCompactHeader={renderCompactHeader}
         />

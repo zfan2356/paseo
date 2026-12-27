@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  resolveTerminalRestoreOptions,
-  restoreSubscriptionSendsFrame,
-} from "./terminal-restore-options";
+import { resolveTerminalRestoreOptions } from "./terminal-restore-options";
 
 describe("terminal restore options", () => {
   it("omits restore options for daemons without terminal restore modes", () => {
@@ -58,13 +55,6 @@ describe("terminal restore options", () => {
       mode: "visible-snapshot",
       scrollbackLines: 0,
     });
-  });
-
-  it("expects a restore frame for snapshot modes and not for live", () => {
-    expect(restoreSubscriptionSendsFrame(undefined)).toBe(false);
-    expect(restoreSubscriptionSendsFrame({ mode: "live" })).toBe(false);
-    expect(restoreSubscriptionSendsFrame({ mode: "visible-snapshot" })).toBe(true);
-    expect(restoreSubscriptionSendsFrame({ mode: "full-snapshot" })).toBe(true);
   });
 });
 

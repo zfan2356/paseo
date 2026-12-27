@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Text, View } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { SessionContextMutation } from "@getpaseo/protocol/session-context";
 import { StyleSheet } from "react-native-unistyles";
@@ -70,11 +70,12 @@ export function BindDirectory({
     success: onClose,
   });
   const deferredPath = useDeferredValue(state.input);
-  const suggestions = useFetchQuery({
+  const suggestions = useHostQuery({
     dataShape: "value",
     queryKey: ["session-directory-suggestions", serverId, deferredPath],
-    queryFn: () =>
-      client.getDirectorySuggestions({
+    serverId,
+    read: (hostClient) =>
+      hostClient.getDirectorySuggestions({
         query: deferredPath,
         includeDirectories: true,
         includeFiles: false,

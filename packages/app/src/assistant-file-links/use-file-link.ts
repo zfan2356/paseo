@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLocalQuery } from "@/data/query";
 import { useTranslation } from "react-i18next";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import type { OpenFileDisposition } from "@/workspace/file-open";
@@ -101,7 +102,7 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
     [resolution, serverId, workspaceRoot],
   );
 
-  const query = useQuery({
+  const query = useLocalQuery({
     queryKey,
     queryFn: () => {
       if (resolution.kind !== "needsLookup") {
@@ -116,8 +117,10 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
       });
     },
     enabled: false,
+    dataShape: "value",
+    staleTimeMs: "untilInvalidated",
+    refetchOnMount: false,
     retry: 0,
-    staleTime: Infinity,
   });
 
   const open = useStableEvent(

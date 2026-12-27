@@ -18,16 +18,16 @@ visible replay.
 - Restore-aware clients request `visible-snapshot` with `scrollbackLines: 0`
   (`terminal-restore-options.ts`, server `terminal-restore.ts`): only the
   current viewport is encoded, nothing older.
-- Two visibility barriers guarantee no mid-restore frame is ever seen:
-  - the stream controller keeps `isAttaching` true until the **replay ends**
-    (not merely until the terminal observation is ready), and the
-    attach overlay uses the opaque pane background;
-  - the emulator host stays at `opacity: 0` from replay begin until all chunks
-    commit and the queued fit completes, so partial viewport paints stay hidden.
-- The controller rides upstream's `observeTerminal` subscription: events arrive
-  through its `receive` callback and teardown is `subscription.release()`. The
-  replay end finishes the attach phase, and the size claim is issued before
-  the observation opens so the snapshot is encoded at the claimed size.
+- The stream controller buffers each replay until it receives the end event.
+  It completes the attach only after both the subscription and the renderer
+  confirm readiness. On the web, the renderer commits after xterm has parsed
+  the replacement screen and completed its queued fit.
+- Initial attachment uses an opaque pane cover. During an outage the mounted
+  view keeps its last screen and locally collected scrollback available for
+  selection, copy and search. Input stays blocked until the replacement
+  viewport commits. A partial replay cannot erase the retained view.
+- The size claim precedes `observeTerminal` so the host encodes the snapshot
+  at the claimed size. `subscription.release()` ends the observation.
 - Live-restore mode still skips the restore frame; subscribe errors and
   terminal exit always clear the attach cover.
 - A mounted pane keeps its subscription while the renderer is ready: focus

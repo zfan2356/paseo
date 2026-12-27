@@ -2,9 +2,10 @@ import { useMemo } from "react";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { WorkspaceDescriptor } from "@/stores/session-store";
 import { useTranslation } from "react-i18next";
-import { useReplicaQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { workspaceTerminalsPushRoute } from "@/data/push-router";
 import {
+  type ListTerminalsPayload,
   buildTerminalsQueryKey,
   canCreateWorkspaceTerminal,
   collectScriptTerminalIds,
@@ -34,6 +35,7 @@ export interface WorkspaceTerminals {
   isListed: boolean;
   /** When the list last arrived, in milliseconds since the epoch. Zero until it does. */
   listedAt: number;
+  entries: ListTerminalsPayload["terminals"];
   liveTerminalIds: string[];
   /** Listed terminals that no script runs in. */
   standaloneTerminalIds: string[];
@@ -62,26 +64,30 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput): Worksp
   );
   const paneWorkspaceId = normalizedWorkspaceId || undefined;
 
-  const query = useReplicaQuery({
+  const query = useHostQuery({
+    serverId: normalizedServerId,
     queryKey,
     enabled: canCreateNow,
+    dataShape: "value",
+    staleTimeMs: "untilInvalidated",
+    gcTime: Infinity,
     meta: workspaceTerminalsPushRoute({
       enabled: canCreateNow,
       serverId: normalizedServerId,
       cwd: workspaceDirectory ?? "",
       ...(paneWorkspaceId ? { workspaceId: paneWorkspaceId } : {}),
     }),
-    queryFn: async () => {
+    read: async (hostClient) => {
       await beforeRead?.();
-      if (!client || !workspaceDirectory) {
+      if (!workspaceDirectory) {
         throw new Error(t("workspace.terminal.hostDisconnected"));
       }
       if (paneWorkspaceId) {
-        return await client.listTerminals(workspaceDirectory, undefined, {
+        return await hostClient.listTerminals(workspaceDirectory, undefined, {
           workspaceId: paneWorkspaceId,
         });
       }
-      return await client.listTerminals(workspaceDirectory, undefined, {});
+      return await hostClient.listTerminals(workspaceDirectory, undefined, {});
     },
   });
   const terminals = useMemo(() => query.data?.terminals ?? [], [query.data]);
@@ -101,6 +107,7 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput): Worksp
     hasSettled: query.isSuccess || query.isError,
     isListed: query.isSuccess,
     listedAt: query.dataUpdatedAt,
+    entries: terminals,
     liveTerminalIds,
     standaloneTerminalIds,
   };

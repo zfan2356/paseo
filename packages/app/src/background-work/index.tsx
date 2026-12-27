@@ -24,12 +24,14 @@ function kindKey(kind: string): "shell" | "monitor" | "other" {
 }
 
 export function BackgroundWorkTrack({
+  targetKey,
   model,
   serverId,
   agentId,
   summary,
   bucket,
 }: {
+  targetKey?: string;
   model: ReturnType<typeof createHostBackgroundWorkModel>;
   serverId: string;
   agentId: string;
@@ -64,6 +66,7 @@ export function BackgroundWorkTrack({
   if (unavailable) pillText = t("message.backgroundWork.unavailable");
   return (
     <ComposerTrackPill
+      targetKey={targetKey}
       testID="background-work"
       panelTitle={t("message.backgroundWork.title")}
       segments={[

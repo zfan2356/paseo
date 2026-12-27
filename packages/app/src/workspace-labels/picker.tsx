@@ -187,6 +187,11 @@ function WorkspaceLabelPickerPage({ target }: { target: LabelPickerTarget }): Re
         <MenuHint>{t("sessionNavigation.updateHostLabels")}</MenuHint>
       ) : null}
       {error ? <MenuHint testID="workspace-label-picker-error">{error}</MenuHint> : null}
+      {host?.status === "offline" ? (
+        <MenuHint testID="workspace-label-picker-offline">
+          {t("workspace.terminal.hostDisconnected")}
+        </MenuHint>
+      ) : null}
       {host?.status === "unsupported" ? (
         <MenuHint>{t("workspaceLabels.updateHostUse")}</MenuHint>
       ) : null}

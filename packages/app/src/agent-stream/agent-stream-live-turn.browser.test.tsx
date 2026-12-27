@@ -74,17 +74,26 @@ function streamTree(node: ReactNode): ReactNode {
   );
 }
 
-function mountStream(node: ReactNode): HTMLDivElement {
+function streamQueryClient(chatDisplay: ChatDisplay) {
+  const client = new QueryClient();
+  client.setQueryData(APP_SETTINGS_QUERY_KEY, {
+    ...DEFAULT_APP_SETTINGS,
+    chatDisplay,
+    autoExpandReasoning: false,
+  });
+  return client;
+}
+
+function mountStream(node: ReactNode, chatDisplay: ChatDisplay = "collapseTurns"): HTMLDivElement {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  queryClient = new QueryClient();
+  queryClient = streamQueryClient(chatDisplay);
   act(() => root.render(streamTree(node)));
   return container;
 }
 
 afterEach(() => {
-  localStorage.removeItem("@paseo:app-settings");
   if (root) {
     act(() => root.unmount());
   }
@@ -204,13 +213,6 @@ async function sampleFrames<T>(action: () => void, measure: () => T, frames = 8)
 }
 
 describe("AgentStreamView flat live turn", () => {
-  beforeEach(() => {
-    localStorage.setItem(
-      "@paseo:app-settings",
-      JSON.stringify({ chatDisplay: "collapseTurns", autoExpandReasoning: false }),
-    );
-  });
-
   function renderLive(props: AgentStreamViewProps) {
     act(() => root.render(streamTree(<AgentStreamView {...props} />)));
   }
@@ -330,6 +332,115 @@ describe("AgentStreamView flat live turn", () => {
     expect(container.querySelector('[data-testid="turn-summary"]')).toBeNull();
   });
 
+  it("keeps a running segment unfolded when steered in the same runtime turn with a tool open", async () => {
+    const agentId = "agent-flat-open-steer";
+    const prompt = userPrompt("u1", "Fix webhook timeout");
+    const call1 = shellTool("c1", "cat src/webhooks.ts", "WEBHOOK_RETRY_LIMIT=5");
+    const lead = assistantReply("a1", "Checking the webhook config first.");
+    const steer: StreamItem = {
+      ...userPrompt("u2", "Also check the retry limit"),
+      timestamp: new Date("2026-04-20T00:00:04.000Z"),
+    };
+    const call2 = shellTool("c2", "rg retry src", "retry=3");
+
+    mountStream(<AgentStreamView {...baseProps(agentId, [prompt, call1, lead], [], true)} />);
+    const toolButton = container.querySelector(
+      '[data-testid="tool-call-badge"] [role="button"]',
+    ) as HTMLElement;
+    expect(toolButton).not.toBeNull();
+    act(() => toolButton.click());
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("WEBHOOK_RETRY_LIMIT=5");
+    });
+
+    // Steer with a second prompt sharing turn-1: segment 1 must stay unfolded with call1 open.
+    renderLive(baseProps(agentId, [prompt, call1, lead, steer, call2], [], true));
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("Also check the retry limit");
+    });
+    expect(container.textContent).toContain("WEBHOOK_RETRY_LIMIT=5");
+    expect(container.querySelector('[data-testid="turn-summary"]')).toBeNull();
+  });
+
+  it("keeps an expanded partial process open when Load earlier restores the prompt", async () => {
+    const agentId = "agent-process-load-earlier";
+    const prompt = userPrompt("u1", "Inspect the webhook");
+    const call = shellTool("c1", "cat src/webhooks.ts");
+    const answer = assistantReply("a1", "Verified the webhook.");
+    const onLoadOlder = vi.fn(() => true);
+    const props: AgentStreamViewProps = {
+      ...baseProps(agentId, [call, answer], [], false),
+      historyPagination: {
+        hasOlder: true,
+        isLoadingOlder: false,
+        progressKey: "page",
+        onLoadOlder,
+      },
+    };
+    mountStream(<AgentStreamView {...props} />, "collapseProcess");
+    await nextAnimationFrames();
+    expect(container.querySelector('[data-testid="turn-summary-partial"]')).not.toBeNull();
+    expect(container.textContent).toContain("Verified the webhook.");
+    expect(container.textContent).not.toContain("cat src/webhooks.ts");
+    const toggle = container.querySelector<HTMLElement>(
+      '[data-testid="intermediate-process-group"] [role="button"]',
+    );
+    act(() => toggle!.click());
+    expect(container.textContent).toContain("cat src/webhooks.ts");
+    expect(onLoadOlder).not.toHaveBeenCalled();
+    const load = container.querySelector<HTMLElement>(
+      '[data-testid="older-history-slot"] [role="button"]',
+    );
+    act(() => load!.click());
+    await vi.waitFor(() => expect(onLoadOlder).toHaveBeenCalledTimes(1));
+    renderLive(baseProps(agentId, [prompt, call, answer], [], false));
+    expect(container.querySelector('[data-testid="turn-summary-partial"]')).toBeNull();
+    expect(container.textContent).toContain("Inspect the webhook");
+    expect(container.textContent).toContain("cat src/webhooks.ts");
+  });
+
+  it("keeps a promptless steered segment unfolded after loading its original prompt, and folds the steered segment on finish", async () => {
+    const agentId = "agent-flat-open-promptless-steer";
+    const prompt = userPrompt("u1", "Fix webhook timeout");
+    const call1 = shellTool("c1", "cat src/webhooks.ts", "WEBHOOK_RETRY_LIMIT=5");
+    const lead = assistantReply("a1", "Checking the webhook config first.");
+    const steer: StreamItem = {
+      ...userPrompt("u2", "Also check the retry limit"),
+      timestamp: new Date("2026-04-20T00:00:04.000Z"),
+    };
+    const call2 = shellTool("c2", "rg retry src", "retry=3");
+    const finalReply = assistantReply("a2", "Verified both settings.");
+
+    // Start without the opening prompt (split live turn) and open call1.
+    mountStream(<AgentStreamView {...baseProps(agentId, [call1, lead], [], true)} />);
+    const toolButton = container.querySelector(
+      '[data-testid="tool-call-badge"] [role="button"]',
+    ) as HTMLElement;
+    expect(toolButton).not.toBeNull();
+    act(() => toolButton.click());
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("WEBHOOK_RETRY_LIMIT=5");
+    });
+
+    // Steer within the same runtime turn while the opening prompt is still off-page.
+    renderLive(baseProps(agentId, [call1, lead, steer, call2], [], true));
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("Also check the retry limit");
+    });
+    expect(container.textContent).toContain("WEBHOOK_RETRY_LIMIT=5");
+    expect(container.querySelector('[data-testid="turn-summary"]')).toBeNull();
+
+    // Load the original prompt and finish the turn: segment 1 stays unfolded with call1 open,
+    // while steered segment 2 folds cleanly behind its summary.
+    renderLive(baseProps(agentId, [prompt, call1, lead, steer, call2, finalReply], [], false));
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("Fix webhook timeout");
+      expect(container.textContent).toContain("Verified both settings.");
+    });
+    expect(container.textContent).toContain("WEBHOOK_RETRY_LIMIT=5");
+    expect(container.querySelectorAll('[data-testid="turn-summary"]').length).toBe(1);
+  });
+
   it("leaves a turn as it ran when the reader had a tool group open at turn end", async () => {
     const agentId = "agent-flat-open-group";
     const prompt = userPrompt("u1", "Fix webhook timeout");
@@ -384,11 +495,10 @@ describe("AgentStreamView flat live turn", () => {
       },
     };
 
-    localStorage.setItem(
-      "@paseo:app-settings",
-      JSON.stringify({ chatDisplay: "collapseToolCalls", autoExpandReasoning: false }),
+    mountStream(
+      <AgentStreamView {...baseProps("agent-plan-1", [prompt, planTool], [], false)} />,
+      "collapseToolCalls",
     );
-    mountStream(<AgentStreamView {...baseProps("agent-plan-1", [prompt, planTool], [], false)} />);
 
     await vi.waitFor(() => {
       expect(container.querySelector('[data-testid="timeline-plan-card"]')).not.toBeNull();
@@ -398,13 +508,6 @@ describe("AgentStreamView flat live turn", () => {
 });
 
 describe("AgentStreamView completed turn collapse with a scrolled reader", () => {
-  beforeEach(() => {
-    localStorage.setItem(
-      "@paseo:app-settings",
-      JSON.stringify({ chatDisplay: "collapseTurns", autoExpandReasoning: false }),
-    );
-  });
-
   function historyTurns(count: number): StreamItem[] {
     const items: StreamItem[] = [];
     for (let i = 0; i < count; i += 1) {
@@ -473,7 +576,7 @@ describe("AgentStreamView completed turn collapse with a scrolled reader", () =>
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    queryClient = new QueryClient();
+    queryClient = streamQueryClient("collapseTurns");
     renderStream(props);
   }
 
@@ -753,12 +856,7 @@ describe("AgentStreamView optimistic steer footer geometry", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    queryClient = new QueryClient();
-    queryClient.setQueryData(APP_SETTINGS_QUERY_KEY, {
-      ...DEFAULT_APP_SETTINGS,
-      chatDisplay,
-      autoExpandReasoning: false,
-    });
+    queryClient = streamQueryClient(chatDisplay);
     renderFrame(props);
   }
 

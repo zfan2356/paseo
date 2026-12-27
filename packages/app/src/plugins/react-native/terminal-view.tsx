@@ -22,6 +22,7 @@ export function TerminalView(props: TerminalViewProps) {
     <Suspense fallback={loading}>
       <TerminalPane
         serverId={hostId}
+        workspaceId={null}
         terminalId={props.terminalId}
         cwd={props.cwd}
         isWorkspaceFocused={props.active}

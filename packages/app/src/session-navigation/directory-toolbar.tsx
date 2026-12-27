@@ -1,4 +1,4 @@
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { checkoutStatusQueryKey } from "@/git/query-keys";
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -92,18 +92,19 @@ export function useSessionDirectoryTarget() {
     explicitDirectory ??
     (sessionDirectories(context).some(({ path }) => path === savedPath) ? savedPath : undefined) ??
     agent?.cwd;
-  const facts = useFetchQuery({
+  const facts = useHostQuery({
     dataShape: "value",
     queryKey: checkoutStatusQueryKey(serverId, directory ?? ""),
-    queryFn: () => {
-      if (!client || !directory) throw new Error(t("common.errors.daemonUnavailable"));
+    serverId,
+    read: (hostClient) => {
+      if (!directory) throw new Error(t("common.errors.daemonUnavailable"));
       return readDirectoryFacts({
-        client,
+        client: hostClient,
         path: directory,
         refreshError: t("sessionNavigation.refreshError"),
       });
     },
-    enabled: !!agentId && !!client && !!directory && connected && active,
+    enabled: !!agentId && !!directory && active,
     staleTimeMs: 15000,
     retry: false,
   });

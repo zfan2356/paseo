@@ -7,6 +7,7 @@ function toTerminalListEntry(input: { terminal: CreatedTerminal }): TerminalList
   return {
     id: input.terminal.id,
     name: input.terminal.name,
+    ...(input.terminal.linkedAgentId ? { linkedAgentId: input.terminal.linkedAgentId } : {}),
     ...(input.terminal.title ? { title: input.terminal.title } : {}),
   };
 }

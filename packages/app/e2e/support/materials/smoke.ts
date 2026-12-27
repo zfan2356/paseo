@@ -182,7 +182,7 @@ export async function checkWindowSkeleton(
     if (platform === "web") {
       // Focus mode is content only: the workspace fills the window.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.keyboard.press("Control+Shift+F");
+      await page.keyboard.press("ControlOrMeta+Shift+F");
       await expect(page.getByRole("button", { name: "Exit focus mode" })).toBeVisible();
       await expect.poll(() => page.locator('[data-material="panel"]').count()).toBe(0);
       await page.getByRole("button", { name: "Exit focus mode" }).click();
@@ -411,7 +411,7 @@ export async function checkDockedExplorer(
     if (platform === "web") {
       // Focus mode hides the Explorer and drops the panel.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.keyboard.press("Control+Shift+F");
+      await page.keyboard.press("ControlOrMeta+Shift+F");
       await expect(page.getByRole("button", { name: "Exit focus mode" })).toBeVisible();
       await expect.poll(() => page.locator('[data-material="panel"]').count()).toBe(0);
       await page.getByRole("button", { name: "Exit focus mode" }).click();

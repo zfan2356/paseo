@@ -39,8 +39,9 @@ The user wanted each result delivered as soon as the reviewer finished.
   the same groups from canonical history.
 - The fork module is `packages/app/src/agent-stream/agent-reports/`. Its seams
   are stream presentation, user-row rendering, search ownership and a client-only
-  field on `UserMessageItem`. The existing server search also indexes report and
-  completion text, retaining individual source locations. Presentation leaves
+  field on `UserMessageItem`. The server matches report and completion
+  Markdown as it walks projected timeline pages. Each match keeps the source
+  row's sequence number, even when multiple reports share a visible row. Presentation leaves
   the protocol and stored records unchanged.
 
 ## October 23 upstream integration

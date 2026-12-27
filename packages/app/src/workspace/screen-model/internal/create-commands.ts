@@ -25,29 +25,45 @@ export interface WorkspaceCreateCommands {
 export function createWorkspaceCreateCommands(
   context: WorkspaceCommandContext,
 ): WorkspaceCreateCommands {
-  const { host, commands, pendingCreations } = context;
+  const { serverId, host, commands, pendingCreations } = context;
+
+  function openTerminalTab(destination: WorkspaceTabLaunchDestination, terminalId: string): void {
+    const target = { kind: "terminal", terminalId } as const;
+    if (destination.kind === "replace") {
+      commands.tabs.replace(destination.tabId, target);
+      return;
+    }
+    commands.tabs.open(target, { placement: paneLocalPlacement(destination.paneId) });
+  }
 
   function createTerminal({ agentId, profile, destination }: WorkspaceTerminalCreateRequest): void {
-    const creationId = pendingCreations.start({
-      ...(agentId ? { agentId } : {}),
-      ...(profile ? { profile } : {}),
+    const launch = { ...(agentId ? { agentId } : {}), ...(profile ? { profile } : {}) };
+    // COMPAT(terminalCreateWithId): added in v0.23.0, remove fallback after 2027-06-26 once all hosts support it.
+    if (host.terminals.supportsClientId(serverId)) {
+      const terminalId = pendingCreations.start({
+        ...launch,
+        useClientId: true,
+        onCreated() {},
+        onFailed() {},
+      });
+      if (terminalId) {
+        openTerminalTab(destination, terminalId);
+      }
+      return;
+    }
+
+    pendingCreations.start({
+      ...launch,
+      useClientId: false,
       onCreated(terminalId) {
-        const target = { kind: "terminal", terminalId } as const;
-        if (destination.kind === "replace") {
-          commands.tabs.replace(destination.tabId, target);
-          return;
-        }
-        commands.tabs.open(target, { placement: paneLocalPlacement(destination.paneId) });
+        openTerminalTab(destination, terminalId);
       },
-      // The tab opens only once the host answers, so there is no tab to show a failure in.
+      // Legacy hosts open the tab only once they answer, so there is no tab to show a failure in.
       onFailed(failure, failedId) {
         host.terminals.notify(failure);
         pendingCreations.cancel(failedId);
       },
     });
-    if (creationId && pendingCreations.get(creationId)?.phase === "waiting") {
-      host.terminals.notify({ kind: "queued" });
-    }
   }
 
   return {

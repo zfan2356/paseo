@@ -15,8 +15,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useHostRuntimeClient, useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
-import { useFetchQuery } from "@/data/query";
+import { useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
+import { useHostQuery } from "@/data/host-query";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
 import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
@@ -56,25 +56,21 @@ function browseWorkspace(
 }
 
 function useBrowseRoot(hostId: string) {
-  const client = useHostRuntimeClient(hostId);
-  const connected = useHostRuntimeIsConnected(hostId);
-  return useFetchQuery({
+  return useHostQuery({
     dataShape: "value",
     queryKey: ["code-browser-root", hostId],
-    queryFn:
-      client && connected
-        ? async () => {
-            const result = await client.getDirectorySuggestions({
-              query: "~/wxg/",
-              includeDirectories: true,
-              includeFiles: false,
-              limit: 1,
-            });
-            const entry = result.entries[0];
-            if (!entry || entry.kind !== "directory" || !isAbsolutePath(entry.path)) return null;
-            return pathBaseName(entry.path) === "wxg" ? entry.path : null;
-          }
-        : skipToken,
+    serverId: hostId,
+    read: async (client) => {
+      const result = await client.getDirectorySuggestions({
+        query: "~/wxg/",
+        includeDirectories: true,
+        includeFiles: false,
+        limit: 1,
+      });
+      const entry = result.entries[0];
+      if (!entry || entry.kind !== "directory" || !isAbsolutePath(entry.path)) return null;
+      return pathBaseName(entry.path) === "wxg" ? entry.path : null;
+    },
     staleTimeMs: 60_000,
     refetchOnMount: true,
     retry: false,
@@ -82,15 +78,12 @@ function useBrowseRoot(hostId: string) {
 }
 
 function useFolderListing(hostId: string, root: string | null, directory: string | null) {
-  const client = useHostRuntimeClient(hostId);
   const connected = useHostRuntimeIsConnected(hostId);
-  const result = useFetchQuery({
+  const result = useHostQuery({
     dataShape: "value",
     queryKey: ["code-browser-folders", hostId, root, directory],
-    queryFn:
-      client && connected && directory && root
-        ? () => client.listDirectory(root, directory)
-        : skipToken,
+    serverId: hostId,
+    read: directory && root ? (client) => client.listDirectory(root, directory) : skipToken,
     staleTimeMs: 5_000,
     retry: false,
   });
