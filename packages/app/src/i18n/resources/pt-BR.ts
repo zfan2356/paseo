@@ -692,6 +692,9 @@ export const ptBR: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "Nenhuma árvore de trabalho marcada está disponível na lista de permissões.",
+      policyError:
+        "Não foi possível verificar a lista. Confira o ShellOS e a habilidade paseo-session-projects neste host.",
       choose: "Abrir no Tode",
       noSession: "Selecione uma aba de agente para ver os projetos.",
       empty:

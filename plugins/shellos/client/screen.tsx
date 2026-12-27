@@ -113,38 +113,40 @@ function DeckScreen({ host, theme, layout: screen, params }: PluginScreenProps) 
     commit((d) => ({ ...d, editors: d.editors.filter((e) => e.key !== tab.key) }));
     disposeEditor(tab.key);
   });
-  const edit = useEvent(async (id: string, path?: string, requestId?: string) => {
-    if (!list || !active || !online) return;
-    if (!canEmbedEditor()) {
-      setProblem("请在 Paseo 桌面端打开内嵌 Tode。");
-      return;
-    }
-    const token = ++order.current;
-    setOpening(path ? label(path) : "Tode");
-    setProblem("");
-    try {
-      const reuseId = editors.length === 1 ? workbenchForFile(editors[0]!.key) : undefined;
-      const endpoint = await launch({ terminalId: id, path, requestId, reuseId });
-      const key = await connectEditor(host.id, list.workspaceId, endpoint);
-      const tab = { key, path: endpoint.path, terminalId: id };
-      commit((d) => {
-        const tabs = d.editors.some((e) => e.key === key)
-          ? d.editors.map((e) => (e.key === key ? tab : e))
-          : [...d.editors, tab];
-        return { ...d, editors: tabs, editor: order.current === token ? key : d.editor };
-      });
-    } catch (error) {
-      if (order.current === token) setProblem(displayError(error));
-    } finally {
-      if (order.current === token) setOpening("");
-    }
-  });
+  const edit = useEvent(
+    async (id: string, path?: string, requestId?: string, project?: boolean) => {
+      if (!list || !active || !online) return;
+      if (!canEmbedEditor()) {
+        setProblem("请在 Paseo 桌面端打开内嵌 Tode。");
+        return;
+      }
+      const token = ++order.current;
+      setOpening(path ? label(path) : "Tode");
+      setProblem("");
+      try {
+        const reuseId = editors.length === 1 ? workbenchForFile(editors[0]!.key) : undefined;
+        const endpoint = await launch({ terminalId: id, path, requestId, reuseId, project });
+        const key = await connectEditor(host.id, list.workspaceId, endpoint);
+        const tab = { key, path: endpoint.path, terminalId: id, project: project === true };
+        commit((d) => {
+          const tabs = d.editors.some((e) => e.key === key)
+            ? d.editors.map((e) => (e.key === key ? tab : e))
+            : [...d.editors, tab];
+          return { ...d, editors: tabs, editor: order.current === token ? key : d.editor };
+        });
+      } catch (error) {
+        if (order.current === token) setProblem(displayError(error));
+      } finally {
+        if (order.current === token) setOpening("");
+      }
+    },
+  );
   const projectRequest = params.request;
   const projectTerminalId = focused?.id;
   useEffect(() => {
     if (!projectRequest || !active || !online || !projectTerminalId) return;
     const path = takeShellOSProject?.(host.id, projectRequest);
-    if (path) void edit(projectTerminalId, path);
+    if (path) void edit(projectTerminalId, path, undefined, true);
   }, [active, online, host.id, projectTerminalId, projectRequest, edit]);
   const reconnect = useEvent(async () => {
     if (!selected) return;
@@ -156,7 +158,7 @@ function DeckScreen({ host, theme, layout: screen, params }: PluginScreenProps) 
     });
     if (!ok) return;
     disposeEditor(selected.key);
-    await edit(focused?.id ?? selected.terminalId, selected.path);
+    await edit(focused?.id ?? selected.terminalId, selected.path, undefined, selected.project);
   });
   const openLink = useEvent((id: string, url: string) => {
     if (!url.startsWith("shellos-tode:")) return false;
@@ -209,7 +211,8 @@ function DeckScreen({ host, theme, layout: screen, params }: PluginScreenProps) 
 
   const handleExit = useEvent(() => void request({ kind: "list" }));
   const retryEditor = useEvent(() => {
-    if (selected) void edit(focused?.id ?? selected.terminalId, selected.path);
+    if (selected)
+      void edit(focused?.id ?? selected.terminalId, selected.path, undefined, selected.project);
   });
   const handleRequest = useEvent(({ terminalId, requestId }: EditorRequest) => {
     if (focused?.id === terminalId && !editor) void edit(terminalId, undefined, requestId);

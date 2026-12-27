@@ -20,6 +20,7 @@ export interface EditorTab {
   key: string;
   path: string;
   terminalId: string;
+  project: boolean;
 }
 type Theme = PluginScreenProps["theme"];
 export function label(path: string) {

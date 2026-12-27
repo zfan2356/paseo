@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -23,8 +24,9 @@ test.use({
   },
 });
 
-test("ShellOS lists only marked projects for the active chat and opens the selected path once", async ({
+test("ShellOS filters project labels by chat and checks the host allowlist again at open", async ({
   page,
+  e2eDaemonEnvironment,
 }) => {
   test.setTimeout(150_000);
   const client = await connectDaemonClient<DaemonClient>({ clientIdPrefix: "shellos-projects" });
@@ -32,11 +34,35 @@ test("ShellOS lists only marked projects for the active chat and opens the selec
     repoPrefix: "shellos-projects-",
     title: "MMQ development",
   });
-  const pathA = path.join(chat.cwd, "worktrees", "训练 1");
-  const pathB = path.join(chat.cwd, "worktrees", "removed-checkout");
+  const home = e2eDaemonEnvironment.HOME;
+  const base = path.join(home, "wxg");
+  const pathA = path.join(base, "mmq");
+  const pathB = path.join(base, "worktrees", "训练 1");
+  const sibling = path.join(base, "sibling");
+  const denied = path.join(base, "copies", "mmq");
+  const policy = path.join(home, ".agents/skills/paseo-session-projects/repositories.json");
   const picker = page.getByTestId("shellos-project-picker");
   try {
-    await mkdir(pathA, { recursive: true });
+    await mkdir(path.dirname(policy), { recursive: true });
+    await writeFile(policy, JSON.stringify(["mmq/.git", "sibling/.git"]));
+    execFileSync("git", ["init", "-q", "-b", "main", pathA]);
+    execFileSync("git", [
+      "-C",
+      pathA,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "--no-gpg-sign",
+      "-m",
+      "fixture",
+    ]);
+    execFileSync("git", ["-C", pathA, "worktree", "add", "-q", "-b", "feature/train", pathB]);
+    execFileSync("git", ["clone", "-q", pathA, denied]);
+    execFileSync("git", ["clone", "-q", pathA, sibling]);
     await client.patchDaemonConfig({ pluginsEnabled: true });
     await client.installDirectoryPlugin(path.resolve(__dirname, "../../../..", "plugins/shellos"));
     const other = await chat.client.createAgent({
@@ -48,7 +74,7 @@ test("ShellOS lists only marked projects for the active chat and opens the selec
       modeId: "load-test",
     });
     await client.updateAgent(other.id, {
-      labels: { [`shellos.project.${other.id}:/worktrees/other`]: "Other project" },
+      labels: { [`shellos.project.${other.id}:${sibling}`]: "Other project" },
     });
     await installLocalDesktopHost(page, chat.cwd);
     await page.addInitScript(() => {
@@ -66,27 +92,33 @@ test("ShellOS lists only marked projects for the active chat and opens the selec
     await expect(picker).toContainText("paseo-session-projects");
     await client.updateAgent(chat.agentId, {
       labels: {
-        [`shellos.project.${chat.agentId}:${pathA}`]: "mmq · feature/train",
-        [`shellos.project.${chat.agentId}:${pathB}`]: "mmq · feature/removed",
+        [`shellos.project.${chat.agentId}:${pathA}`]: "mmq · main",
+        [`shellos.project.${chat.agentId}:${pathB}`]: "mmq · feature/train",
+        [`shellos.project.${chat.agentId}:${denied}`]: "Forged registration",
+        [`shellos.project.${chat.agentId}:${base}/missing`]: "Deleted worktree",
       },
     });
     await expect(picker).toContainText(pathA);
     await expect(picker).toContainText(pathB);
     await expect(picker).not.toContainText("Other project");
+    await expect(picker).not.toContainText("Forged registration");
+    await expect(picker).not.toContainText("Deleted worktree");
     await page.screenshot({ path: test.info().outputPath("shellos-projects.png") });
     await client.updateAgent(chat.agentId, {
       labels: { [`shellos.project.${chat.agentId}:${pathA}`]: "" },
     });
     await expect(picker).not.toContainText(pathA);
-    await picker.getByRole("button", { name: /feature\/removed/ }).click();
+    const row = picker.getByRole("button", { name: /feature\/train/ });
+    await expect(row).toBeEnabled();
+    await writeFile(policy, "[]");
+    await row.click();
     const screen = page.getByTestId("shellos-screen");
     await expect(screen).toBeVisible();
-    expect(page.url()).not.toContain("removed-checkout");
-    // The deleted checkout reaches the real ShellOS RPC and must never open home instead.
-    await expect(screen).toContainText("removed-checkout", { timeout: 20_000 });
+    expect(decodeURIComponent(page.url())).not.toContain(pathB);
+    await expect(screen).toContainText("cannot open this session project", { timeout: 20_000 });
     await page.reload();
     await expect(page.getByTestId("terminal-surface").filter({ visible: true })).toBeVisible();
-    await expect(screen).not.toContainText("removed-checkout");
+    await expect(screen).not.toContainText("cannot open this session project");
   } finally {
     await client.removePlugin("shellos").catch(() => {});
     await client.close();

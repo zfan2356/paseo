@@ -694,6 +694,9 @@ export const ru: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "Нет доступных отмеченных рабочих деревьев в списке разрешённых.",
+      policyError:
+        "Не удалось проверить список. Проверьте ShellOS и навык paseo-session-projects на этом хосте.",
       choose: "Открыть в Tode",
       noSession: "Выберите вкладку агента, чтобы увидеть его проекты.",
       empty:

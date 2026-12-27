@@ -691,6 +691,9 @@ export const ar: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "لا توجد شجرة عمل محددة ومتاحة ضمن قائمة السماح.",
+      policyError:
+        "تعذّر التحقق من قائمة السماح. تحقق من ShellOS ومهارة paseo-session-projects على هذا المضيف.",
       choose: "فتح في Tode",
       noSession: "اختر علامة تبويب وكيل لعرض مشاريعه.",
       empty:

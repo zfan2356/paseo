@@ -685,6 +685,9 @@ export const en = {
   },
   workspace: {
     shellos: {
+      filtered: "None of the marked worktrees are available on the allowlist.",
+      policyError:
+        "Could not check the project allowlist. Check ShellOS and the paseo-session-projects skill on this host.",
       choose: "Open in Tode",
       noSession: "Select an agent tab to see its projects.",
       empty:

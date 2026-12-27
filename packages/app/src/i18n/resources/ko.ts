@@ -686,6 +686,9 @@ export const ko: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "표시된 작업 트리 중 허용 목록에 있는 사용 가능한 항목이 없습니다.",
+      policyError:
+        "허용 목록을 확인할 수 없습니다. 이 호스트의 ShellOS와 paseo-session-projects 스킬을 확인하세요.",
       choose: "Tode로 열기",
       noSession: "프로젝트를 보려면 에이전트 탭을 선택하세요.",
       empty:

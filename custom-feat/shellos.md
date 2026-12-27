@@ -62,7 +62,22 @@ Update both the client and the host’s ShellOS directory plugin. Install the
 agents that support extra instructions to mark each checkout as they start edits.
 For work already in progress, ask the agent to mark its current worktrees.
 To retire a path, ask it to withdraw the mark. Marks persist across turns for
-review. A deleted folder fails at open time until its mark is withdrawn.
+review. The picker hides missing folders and unapproved checkouts.
+
+The host reads `~/.agents/skills/paseo-session-projects/repositories.json`.
+That file lists exact Git common directories relative to `~/wxg`. A linked
+worktree inherits eligibility inside that root. An independent clone or
+submodule requires its own entry. The skill checks both the actual Git
+common directory and its registered worktrees before generating a mark.
+Use `skill-hub-edit` to change the list and install the skill on the editing
+host. Reopen the picker after an update. No client rebuild is needed for
+list changes.
+
+Labels are suggestions. The plugin checks the paths on the host when the
+picker opens, when its candidate paths change and again before Tode opens
+or reconnects. Missing or malformed policy stops project selection. These
+rules cover the session picker only. Shell commands, manual `tode` requests
+and ordinary editor links keep their existing access.
 
 The skill patches one agent label per canonical checkout through `update_agent`.
 `shellos.project.<agentId>:<absolute-root>` holds the display name and branch.
@@ -143,8 +158,8 @@ back to a separate editor tab. Renderer failure offers a reconnect action.
 
 The ShellOS daemon tests exercise both shells, duplicate names, multiple
 clients, queued opens and recovery with the same PID, working directory and
-environment after daemon replacement. The browser tests cover live project marks, session isolation, a deleted checkout,
-reload without replay, keyboard input,
+environment after daemon replacement. The browser tests cover live project marks, session isolation, forged labels,
+policy changes between listing and opening, reload without replay, keyboard input,
 focus and split restoration. The Electron journey checks the guest's real
 workbench, authenticated folder, sandbox, residency and keyboard handoff.
 Run it against a packaged development candidate with a disposable app profile.

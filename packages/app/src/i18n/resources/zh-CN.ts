@@ -683,6 +683,9 @@ export const zhCN: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "已标记的工作树均不在白名单内或目录已失效。",
+      policyError:
+        "无法核验项目白名单。请检查当前主机上的 ShellOS 插件和 paseo-session-projects 技能。",
       choose: "用 Tode 打开项目",
       noSession: "请先切换到一个智能体会话，再查看它的项目。",
       empty:

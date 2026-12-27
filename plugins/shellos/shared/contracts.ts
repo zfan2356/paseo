@@ -12,17 +12,18 @@ const action = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("create"), inherit: z.string().optional() }),
   z.object({ kind: z.literal("close"), id: z.string(), name: z.string() }),
 ]);
+const sessionList = z.object({
+  workspaceId: z.string(),
+  home: z.string(),
+  terminals: z.array(session),
+  created: z.string().nullable(),
+});
 export const sessions = defineRpc({
   name: "shellos.sessions",
-  input: action,
-  output: z.object({
-    workspaceId: z.string(),
-    home: z.string(),
-    terminals: z.array(session),
-    created: z.string().nullable(),
-  }),
+  input: z.union([action, z.object({ kind: z.literal("projects"), paths: z.array(z.string()) })]),
+  output: z.union([sessionList, z.object({ projects: z.array(z.string()) })]),
 });
-export type SessionList = z.infer<typeof sessions.output>;
+export type SessionList = z.infer<typeof sessionList>;
 export type SessionAction = z.infer<typeof action>;
 
 export const requestEditor = defineSubscription({
@@ -38,6 +39,7 @@ export const openEditor = defineRpc({
   input: z.object({
     terminalId: z.string(),
     path: z.string().optional(),
+    project: z.boolean().optional(),
     requestId: z.string().optional(),
     reuseId: z.string().uuid().optional(),
   }),

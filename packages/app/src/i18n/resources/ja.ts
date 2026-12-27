@@ -693,6 +693,9 @@ export const ja: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "許可リストにある利用可能な作業ツリーがありません。",
+      policyError:
+        "許可リストを確認できません。このホストの ShellOS と paseo-session-projects スキルを確認してください。",
       choose: "Tode で開く",
       noSession: "エージェントのタブを選択するとプロジェクトが表示されます。",
       empty:

@@ -692,6 +692,9 @@ export const fr: TranslationResources = {
   },
   workspace: {
     shellos: {
+      filtered: "Aucun arbre de travail marqué n’est disponible dans la liste autorisée.",
+      policyError:
+        "Vérification impossible. Vérifiez ShellOS et la compétence paseo-session-projects sur cet hôte.",
       choose: "Ouvrir dans Tode",
       noSession: "Sélectionnez un onglet d’agent pour afficher ses projets.",
       empty:

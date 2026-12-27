@@ -67,6 +67,7 @@ export function useDeck(host: string, active: boolean) {
       const run = async () => {
         try {
           const next = await invoke(action);
+          if ("projects" in next) throw new Error("Expected ShellOS terminal sessions");
           commit((before) => {
             const created = action.kind === "create" ? next.created : null;
             const activate = token === order.current;

@@ -1,3 +1,6 @@
+import { skipToken } from "@tanstack/react-query";
+import { z } from "zod";
+import { useHostQuery } from "@/data/host-query";
 import FolderGit2 from "lucide-react-native/icons/folder-git-2";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { useCallback, useMemo } from "react";
@@ -14,6 +17,7 @@ import { useSessionStore } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
 import { sessionProjects, stageProject, type SessionProject } from "./projects";
 
+const projectList = z.object({ projects: z.array(z.string()) });
 const FolderIcon = withUnistyles(FolderGit2);
 const Chevron = withUnistyles(ChevronRight);
 const muted = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -34,18 +38,41 @@ export function ShellOSProjectPicker({
   const openScreen = usePluginOpenScreen(plugin);
   const online = useHostRuntimeIsConnected(serverId);
   const agents = useSessionStore((state) => state.sessions[serverId]?.agents);
-  const projects = useMemo(
+  const marks = useMemo(
     () => (agents && agentId ? sessionProjects(agents, agentId, workspaceId) : []),
     [agents, agentId, workspaceId],
   );
+  const paths = marks.map((mark) => mark.path);
+  const available = plugin?.surfaces.some((surface) => surface.id === "project");
+  const check = useHostQuery({
+    serverId,
+    queryKey: ["shellos-projects", serverId, agentId, paths],
+    dataShape: "value",
+    staleTimeMs: 0,
+    gcTime: 0,
+    retry: false,
+    read:
+      plugin && available && paths.length
+        ? async () => {
+            const response = await plugin.invoke("shellos.sessions", { kind: "projects", paths });
+            return new Set(projectList.parse(response).projects);
+          }
+        : skipToken,
+  });
+  const projects =
+    online && available && check.isSuccess && !check.isFetching
+      ? marks.filter((mark) => check.data.has(mark.path))
+      : [];
   const header = useMemo(() => ({ title: t("workspace.shellos.choose") }), [t]);
   let notice: string | null = null;
   if (!agentId) notice = t("workspace.shellos.noSession");
   else if (!online) notice = t("common.errors.daemonUnavailable");
-  else if (!projects.length) notice = t("workspace.shellos.empty");
+  else if (!available) notice = t("workspace.shellos.install");
+  else if (!marks.length) notice = t("workspace.shellos.empty");
+  else if (check.isError) notice = t("workspace.shellos.policyError");
+  else if (check.isPending || check.isFetching) notice = t("common.states.loading");
+  else if (!projects.length) notice = t("workspace.shellos.filtered");
   else if (!getIsElectron()) notice = t("workspace.shellos.desktop");
-  else if (!plugin?.surfaces.some((surface) => surface.id === "project"))
-    notice = t("workspace.shellos.install");
 
   const open = useCallback(
     (path: string) => {
