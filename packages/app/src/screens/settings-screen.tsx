@@ -1,5 +1,5 @@
 import { AppearanceText as Text } from "@/appearance/text";
-import { MATERIAL_SLOTS } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
 import { useHardwareKeyboardPresent } from "@/keyboard";
 import { useAddHost } from "@/hosts/add-host";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1951,7 +1951,12 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
   // detail pane so resizing across the compact breakpoint never unmounts active
   // detail screens or discards in-progress edits (e.g., a half-filled agent profile).
   return (
-    <View style={styles.container} onLayout={onContentLayout} dataSet={MATERIAL_SLOTS.settings}>
+    <View
+      ref={materialPathRef}
+      style={styles.container}
+      onLayout={onContentLayout}
+      dataSet={MATERIAL_SLOTS.settings}
+    >
       <View style={desktopStyles.row}>
         {isCompactLayout ? null : (
           <WindowChromeRegion corners="top-left">

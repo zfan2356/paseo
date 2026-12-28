@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { parseHostWorkspaceRouteFromPathname } from "../../src/utils/host-routes";
 import { expect, test } from "../support/fixtures";
 import { gotoAppShell, openSettings } from "../support/helpers/app";
 import { getE2EDaemonPort } from "../support/helpers/daemon-port";
@@ -498,6 +499,16 @@ async function exitSelection(page: Page) {
   await expect(page.getByTestId("workspace-selection-toast")).toHaveCount(0);
 }
 
+// The selected row can paint before the browser publishes its URL.
+async function waitForRowUrl(page: Page, row: Locator): Promise<string> {
+  const testId = await row.getAttribute("data-testid");
+  await expect(page).toHaveURL((url) => {
+    const route = parseHostWorkspaceRouteFromPathname(url.pathname);
+    return route !== null && workspaceRowTestId(route.workspaceId, route.serverId) === testId;
+  });
+  return page.url();
+}
+
 async function exerciseClickMatrix(page: Page, rows: readonly Locator[]) {
   const [first, second, third, fourth] = rows;
   await first.click();
@@ -510,7 +521,7 @@ async function exerciseClickMatrix(page: Page, rows: readonly Locator[]) {
   await first.click({ modifiers: [MOD, "Shift"] });
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("workspace-selection-toast")).toHaveCount(0);
-  const openWorkspaceUrl = page.url();
+  const openWorkspaceUrl = await waitForRowUrl(page, first);
 
   await third.click({ modifiers: ["Shift"] });
   await expectSelectedCount(page, 1);
@@ -570,7 +581,7 @@ async function exerciseMouseDownOpen(page: Page, rows: readonly Locator[]) {
   await page.mouse.down();
   await expect(second).toHaveAttribute("aria-selected", "true");
   await expect(first).toHaveAttribute("aria-selected", "false");
-  const openedUrl = page.url();
+  const openedUrl = await waitForRowUrl(page, second);
   await page.mouse.up();
   await expect(second).toHaveAttribute("aria-selected", "true");
   expect(page.url()).toBe(openedUrl);

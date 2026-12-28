@@ -526,6 +526,57 @@ async function captureSurface(page: Page, surface: Locator, path: string) {
   });
 }
 
+test("hovering a sidebar row keeps style recalculation smaller than the transcript", async ({
+  page,
+  browser,
+}) => {
+  const session = await seedMockAgentWorkspace({
+    repoPrefix: "material-hover-",
+    title: "Long conversation",
+    initialPrompt: "List the items.",
+    featureValues: {
+      mockAssistantResponse: Array.from(
+        { length: 200 },
+        (_, i) => `- **Item ${i}** with a [link](https://example.com) and some _details_.`,
+      ).join("\n"),
+    },
+  });
+  try {
+    await session.client.waitForFinish(session.agentId, 30_000);
+    await openMaterialWorkspace(page, session);
+    const message = page.getByTestId("assistant-message");
+    await expect(message).toContainText("Item 199");
+    const elements = await message.locator("*").count();
+    const row = page.getByTestId(`sidebar-workspace-row-${getServerId()}:${session.workspaceId}`);
+    const card = page.getByTestId("workspace-hover-card");
+    await row.hover();
+    await expect(card).toBeVisible();
+    await page.mouse.move(800, 400);
+    await expect(card).toHaveCount(0);
+
+    // Count the elements Chromium restyles, independent of frame rate and host load.
+    await browser.startTracing(page, { categories: ["devtools.timeline"] });
+    let trace: Buffer;
+    try {
+      await row.hover();
+      await expect(card).toBeVisible();
+      await page.mouse.move(800, 400);
+      await expect(card).toHaveCount(0);
+    } finally {
+      trace = await browser.stopTracing();
+    }
+    const { traceEvents }: { traceEvents: { name: string; args: { elementCount?: number } }[] } =
+      JSON.parse(trace.toString());
+    const counts = traceEvents
+      .filter((event) => event.name === "UpdateLayoutTree")
+      .map((event) => event.args.elementCount ?? 0);
+    expect(Math.max(...counts)).toBeGreaterThan(0);
+    expect(Math.max(...counts)).toBeLessThan(elements);
+  } finally {
+    await session.cleanup();
+  }
+});
+
 test("sidebar material preserves status, pin, context menu and hover archive", async ({
   page,
 }, testInfo) => {

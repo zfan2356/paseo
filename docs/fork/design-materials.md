@@ -21,6 +21,12 @@ layer does not override text-input placeholder colors.
 
 Selectors target fork slots only. Inside a slot they may use generic elements (`div`, `svg`, `textarea`, `[role="button"]`), never an upstream `testID` or a path of upstream components. When you need a new surface, add a slot to `MATERIAL_SLOTS`, set it on the shared primitive, and add the selector. Don't style a surface by its upstream DOM path: upstream refactors silently break it.
 
+For shell ancestors, restrict `:has()` to `[data-material-path]`. A bare `div:has()`
+or `*:has()` makes Chromium restyle long transcripts when a sidebar hover changes
+the shared stylesheet. Keep `materialPathRef` on the sidebar, panel frame, workspace
+row, dock divider and settings root. The marker only identifies candidate wrappers.
+The live slot and resize handle still determine which styles apply.
+
 ## Elevation
 
 Each slot belongs to one elevation level (`MATERIAL.elevation` in `tokens.ts`). The level sets radius, border, shadow, opacity floor and blur ceiling. `FloatingSurface` tags `tooltip` when `role="tooltip"` and `popover` otherwise, so combobox, hover cards and other anchored panels take the popover level without their own slot.

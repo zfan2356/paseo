@@ -1,4 +1,4 @@
-import { MATERIAL_SLOTS } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -36,7 +36,11 @@ export function WorkspacePanelSurface({
     <WorkspaceComposerEditingSessionsProvider workspaceKey={workspaceKey} tabIds={tabIds}>
       <NewTabLauncherProvider value={launcher}>
         <SheetHostScope enabled={!isCompact}>
-          <View style={styles.threePaneRow} dataSet={MATERIAL_SLOTS.workspaceRow}>
+          <View
+            ref={materialPathRef}
+            style={styles.threePaneRow}
+            dataSet={MATERIAL_SLOTS.workspaceRow}
+          >
             {children}
           </View>
         </SheetHostScope>

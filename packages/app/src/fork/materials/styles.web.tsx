@@ -8,6 +8,7 @@ type MaterialLevel = typeof MATERIAL.glass;
 type Scheme = Theme["colorScheme"];
 // Fixed-size glyphs only; a percentage-sized svg (a scrim or fill) takes its box from its parent.
 const ICON = 'svg:not([width$="%"])';
+const SHELL_PATH = "[data-material-path]";
 
 function elevationCss(root: string, scheme: Scheme, material: MaterialLevel): string {
   const palette = MATERIAL[scheme];
@@ -59,8 +60,8 @@ function skeletonCss(root: string, scheme: Theme["colorScheme"], surfaceSidebar:
       transform: translateX(calc(50% + ${panel.inset / 2}px));
     }
     ${root} [data-material="dock-divider"] { background: transparent !important; }
-    ${pinned} div:has([data-material="sidebar"]):not(:has([data-material="panel-frame"])) { overflow: visible; }
-    ${pinned} div:has([data-material="panel-frame"]):not(:has([data-material="sidebar"])),
+    ${pinned} ${SHELL_PATH}:has([data-material="sidebar"]):not(:has([data-material="panel-frame"])) { overflow: visible; }
+    ${pinned} ${SHELL_PATH}:has([data-material="panel-frame"]):not(:has([data-material="sidebar"])),
     ${pinned} [data-material="panel-frame"] { pointer-events: none; }
     ${root} [data-material="panel"] { pointer-events: auto; }
     ${explorerCss(root, scheme)}
@@ -79,13 +80,13 @@ function explorerCss(root: string, scheme: Scheme): string {
   const separator = '[role="separator"][aria-orientation="vertical"]';
   // The row's other children include the workspace portal host; only the one holding the
   // separator is the Explorer. `:has()` does not nest, so the open check spells it out.
-  const explorer = `${column} ~ *:has(${separator})`;
+  const explorer = `${column} ~ ${SHELL_PATH}:has(${separator})`;
   const panelOpen = `[data-material="panel"]:has(${column} ~ * ${separator})`;
   const open = `${root} ${panelOpen}`;
   const pinned = `${root}:has([data-material="sidebar"]) ${panelOpen}`;
   return `
     ${open} { background: transparent; border-radius: 0; border-left: 0; box-shadow: none; overflow: visible; }
-    ${open} div:has(${row}), ${open} ${row} { background: transparent !important; }
+    ${open} ${SHELL_PATH}:has(${row}), ${open} ${row} { background: transparent !important; }
     ${open} ${column} {
       margin-right: ${panel.inset}px; background: ${MATERIAL[scheme].content}; overflow: hidden;
       border-top-right-radius: ${panel.radius}px; border-bottom-right-radius: ${panel.radius}px;
@@ -96,7 +97,7 @@ function explorerCss(root: string, scheme: Scheme): string {
       border-left: ${panel.border[scheme]};
     }
     ${open} ${explorer} { --colors-surface-sidebar: transparent; }
-    ${open} ${explorer} div:has(${separator}) { background: transparent !important; overflow: visible; }
+    ${open} ${explorer} ${SHELL_PATH}:has(${separator}) { background: transparent !important; overflow: visible; }
     ${open} ${explorer} [data-material="header"] { background: transparent !important; backdrop-filter: none; }
     ${open} ${explorer} [data-material="dock-divider"] ~ * > ${separator},
     ${open} ${explorer} [data-material="dock-divider"] ~ ${separator} {
@@ -116,7 +117,7 @@ function settingsCss(root: string, scheme: Scheme): string {
     ${root} [data-material="panel"]:has(${settings}) {
       background: transparent; border-radius: 0; border-left: 0; box-shadow: none;
     }
-    ${root} [data-material="panel"] div:has(${settings}), ${root} ${settings} { background: transparent !important; }
+    ${root} [data-material="panel"] ${SHELL_PATH}:has(${settings}), ${root} ${settings} { background: transparent !important; }
     ${root} ${settings} > * > [role="navigation"] { background: transparent !important; border-right-width: 0 !important; }
     ${root} ${settings} > * > :last-child {
       margin-left: ${panel.inset}px; background: ${MATERIAL[scheme].content}; overflow: hidden;

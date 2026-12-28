@@ -1,4 +1,4 @@
-import { MATERIAL_SLOTS } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
 import { useMemo, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
@@ -74,6 +74,7 @@ export function ResizableDockFrame({
         {children}
         {divider ? (
           <View
+            ref={materialPathRef}
             pointerEvents="none"
             testID={`dock-divider-${resize.edge}`}
             dataSet={MATERIAL_SLOTS.dockDivider}

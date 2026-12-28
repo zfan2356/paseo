@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { MATERIAL_SLOTS } from "./slots";
+import { MATERIAL_SLOTS, materialPathRef } from "./slots";
 
 // Both views always render, so toggling focus mode or the sidebar never remounts the workspace.
 export function WorkspacePanel({ children, floating }: { children: ReactNode; floating: boolean }) {
   return (
-    <View style={FILL} dataSet={floating ? MATERIAL_SLOTS.panelFrame : undefined}>
+    <View
+      ref={materialPathRef}
+      style={FILL}
+      dataSet={floating ? MATERIAL_SLOTS.panelFrame : undefined}
+    >
       <View style={FILL} dataSet={floating ? MATERIAL_SLOTS.panel : undefined}>
         {children}
       </View>
