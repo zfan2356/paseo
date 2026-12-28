@@ -113,10 +113,20 @@ test("keeps keyboard scrolling the chat after closing Find", async ({ page }, te
     await agent.client.waitForFinish(agent.agentId, 15_000);
     await openAgentRoute(page, agent);
     await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+    const rules = () =>
+      page.evaluate(
+        () =>
+          Array.from(document.styleSheets).filter((sheet) =>
+            sheet.ownerNode?.textContent?.includes("::highlight(paseo-chat-find-"),
+          ).length,
+      );
+    await expect.poll(rules).toBe(0);
     await searchChat(page, "Closing paragraph");
+    await expect.poll(rules).toBe(1);
     await expectChatFindHighlight(page, "Closing paragraph");
     await waitForTimelineGeometryToSettle(page);
     await closeFind(page);
+    await expect.poll(rules).toBe(0);
     await expectChatKeyboardScroll(page, "PageUp");
     await page.screenshot({ path: testInfo.outputPath("chat-after-find-page-up.png") });
     await expectChatKeyboardScroll(page, "PageDown");

@@ -32,6 +32,7 @@ stays authoritative for intent and design.
 
 | Doc                                                                        | Feature                                                                               |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [desktop-chat-switching.md](desktop-chat-switching.md)                     | Sidebar hover and switching between retained desktop chats                            |
 | [terminal-color-isolation.md](terminal-color-isolation.md)                 | Daemon terminals advertise truecolor and ignore daemon-level color suppression        |
 | [terminal-font-isolation.md](terminal-font-isolation.md)                   | Interface fonts do not override terminal cell metrics                                 |
 | [latex-markdown-rendering.md](latex-markdown-rendering.md)                 | KaTeX MathML rendering for LaTeX in chat Markdown                                     |

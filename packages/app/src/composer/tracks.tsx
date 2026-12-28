@@ -75,6 +75,7 @@ export function ComposerTrackBar({
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             testID="composer-track-scroll"
+            dataSet={MATERIAL_SLOTS.trackScroller}
             style={styles.trackScroller}
             horizontal
             keyboardShouldPersistTaps="handled"

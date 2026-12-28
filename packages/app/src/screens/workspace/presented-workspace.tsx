@@ -1,3 +1,9 @@
+import { useDesktopChatSwitch } from "@/fork/workspace-switch";
+import {
+  ReadyChatsContext,
+  VisibleChatContext,
+  type ReadyChats,
+} from "@/fork/workspace-switch/context";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import {
   unstable_cancelCallback as cancelTask,
@@ -30,7 +36,7 @@ const PresentedWorkspaceContext = createContext<WorkspaceRef | null>(null);
  *
  * Leaving or returning to a workspace is not delayed, so neither commits a stale or empty deck.
  */
-function useScheduledWorkspace(routeWorkspace: WorkspaceRef | null): WorkspaceRef | null {
+function useScheduledWorkspace(routeWorkspace: WorkspaceRef | null, ready: ReadyChats) {
   const [followed, setFollowed] = useState(routeWorkspace);
   const immediate =
     routeWorkspace === null || followed === null || routeWorkspace.key === followed.key;
@@ -38,30 +44,40 @@ function useScheduledWorkspace(routeWorkspace: WorkspaceRef | null): WorkspaceRe
     setFollowed(routeWorkspace);
   }
 
+  const presented = immediate ? routeWorkspace : followed;
+  const { visible, managed } = useDesktopChatSwitch({
+    route: routeWorkspace,
+    presented,
+    ready,
+    follow: setFollowed,
+  });
   useEffect(() => {
-    if (immediate) {
+    if (immediate || managed) {
       return;
     }
     const task = scheduleTask(UserBlockingPriority, () => {
       setFollowed(routeWorkspace);
     });
     return () => cancelTask(task);
-  }, [immediate, routeWorkspace]);
+  }, [immediate, routeWorkspace, managed]);
 
-  return immediate ? routeWorkspace : followed;
+  return { presented, visible };
 }
 
 /**
- * Owns which workspace is on screen. During a switch the route already names the destination while
- * the last workspace is still shown.
- *
- * Everything drawn for that workspace reads it from here, wherever it sits in the tree, so it all
- * changes in one commit: the deck, and the shell's room for its Explorer. What answers the press
- * itself, such as the highlighted sidebar row, reads the route.
+ * The deck and Explorer follow the same workspace. On desktop an unchanged single chat can
+ * paint with the sidebar selection while its observers resume in the next task.
  */
 export function PresentedWorkspaceProvider({ children }: { children: ReactNode }) {
-  const workspace = useScheduledWorkspace(useActiveWorkspaceRef());
-  return <PresentedWorkspaceContext value={workspace}>{children}</PresentedWorkspaceContext>;
+  const [ready] = useState<ReadyChats>(() => new Map());
+  const { presented, visible } = useScheduledWorkspace(useActiveWorkspaceRef(), ready);
+  return (
+    <ReadyChatsContext value={ready}>
+      <VisibleChatContext value={visible}>
+        <PresentedWorkspaceContext value={presented}>{children}</PresentedWorkspaceContext>
+      </VisibleChatContext>
+    </ReadyChatsContext>
+  );
 }
 
 /** The workspace on screen. While not `enabled` the caller does not render on a switch. */

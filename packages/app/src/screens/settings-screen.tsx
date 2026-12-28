@@ -1,5 +1,5 @@
 import { AppearanceText as Text } from "@/appearance/text";
-import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, useMaterialPathRef } from "@/fork/materials/slots";
 import { useHardwareKeyboardPresent } from "@/keyboard";
 import { useAddHost } from "@/hosts/add-host";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1915,6 +1915,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
     onAgentProfileRemoved: handleAgentProfileRemoved,
   });
 
+  const materialPathRef = useMaterialPathRef("settings");
   if (settingsLoading) {
     return (
       <View style={styles.loadingContainer} onLayout={onContentLayout}>

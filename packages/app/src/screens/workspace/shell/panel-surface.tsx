@@ -1,4 +1,4 @@
-import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, useMaterialPathRef } from "@/fork/materials/slots";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -24,6 +24,7 @@ export function WorkspacePanelSurface({
 }) {
   const { key: workspaceKey } = useWorkspaceRef();
   const isCompact = useIsCompactFormFactor();
+  const materialPathRef = useMaterialPathRef("row");
   const sheets = useWorkspaceLayoutStore(
     (state) => state.sheetsByWorkspace[workspaceKey] ?? NO_SHEETS,
   );

@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { isMacUserAgent } from "@/utils/mac-user-agent";
 import { buildHostAgentDetailRoute, buildHostWorkspaceRoute } from "@/utils/host-routes";
 import { expect, test } from "../support/fixtures";
 import { gotoAppShell, openSettings } from "../support/helpers/app";
@@ -229,6 +230,102 @@ function visibleComposer(page: Page): Locator {
   return page.getByTestId("message-input-root").filter({ visible: true }).first();
 }
 
+test("a retained reply is on screen in the frame that selects its sidebar row", async ({
+  page,
+}) => {
+  const project = await seedWorkspace({
+    repoPrefix: "retained-reply-",
+    title: "First reply",
+    git: false,
+  });
+  const { client, repoPath } = project;
+  try {
+    const second = await client.createWorkspace({
+      source: { kind: "directory", path: repoPath },
+      title: "Other reply",
+    });
+    if (!second.workspace) throw new Error(second.error ?? "Missing second workspace");
+    const chats = await Promise.all(
+      [project.workspaceId, second.workspace.id].map(async (workspaceId, index) => {
+        const title = `Chat ${index}`;
+        const agent = await client.createAgent({
+          provider: "mock",
+          workspaceId,
+          cwd: repoPath,
+          modeId: "load-test",
+          model: "e2e-fast-stream",
+          title,
+          initialPrompt: "List the results.",
+          featureValues: {
+            mockAssistantResponse: Array.from(
+              { length: 160 },
+              (_, i) => `- **${title}** result ${i} with a [link](https://example.com)`,
+            ).join("\n"),
+          },
+        });
+        await client.waitForFinish(agent.id, 30000);
+        await client.clearWorkspaceAttention(workspaceId);
+        const entry = workspaceDeckEntryLocator(page, getServerId(), workspaceId);
+        const chat = entry.getByTestId(`agent-chat-${agent.id}`);
+        const last = chat.getByTestId("assistant-message").locator("li").last();
+        return { workspaceId, entry, agent, last };
+      }),
+    );
+    const [first, other] = chats;
+    if (!first || !other) throw new Error("Expected both chat fixtures");
+    await gotoWorkspace(page, first.workspaceId);
+    await expect(first.last).toBeInViewport();
+    await fillComposerDraft(page, "first draft");
+    await selectWorkspace(page, other.workspaceId);
+    await expect(other.last).toBeInViewport();
+    await fillComposerDraft(page, "second draft");
+    const row = page.getByTestId(`sidebar-workspace-row-${getServerId()}:${first.workspaceId}`);
+    // Sample the first selected frame, even if a later commit would satisfy a locator retry.
+    const observation = await row.evaluateHandle((element, agentId) => {
+      const result = { ready: false, checked: false };
+      element.addEventListener(
+        "pointerdown",
+        () => {
+          function check() {
+            if (element.getAttribute("aria-selected") !== "true") {
+              requestAnimationFrame(check);
+              return;
+            }
+            const chat = document.querySelector(
+              `[data-testid="agent-chat-${agentId}"][aria-busy="false"]`,
+            );
+            const tail = chat?.querySelector('[data-testid="assistant-message"] li:last-child');
+            const rect = tail?.getBoundingClientRect();
+            result.ready = Boolean(
+              rect &&
+              rect.height > 0 &&
+              tail?.contains(document.elementFromPoint(rect.left + 5, rect.top + 5)),
+            );
+            result.checked = true;
+          }
+          requestAnimationFrame(check);
+        },
+        { once: true },
+      );
+      return result;
+    }, first.agent.id);
+    await row.click();
+    await expect(first.last).toBeInViewport();
+    await expect(other.entry).toBeHidden();
+    await expectComposerText(visibleComposerLocator(page), "first draft");
+    expect(await observation.jsonValue()).toEqual({ ready: true, checked: true });
+    await selectWorkspace(page, other.workspaceId);
+    await expectComposerText(visibleComposerLocator(page), "second draft");
+    await client.sendAgentMessage(first.agent.id, "New prompt while hidden");
+    await client.waitForFinish(first.agent.id, 30000);
+    await selectWorkspace(page, first.workspaceId);
+    await expect(first.entry.getByText("New prompt while hidden", { exact: true })).toHaveCount(1);
+    await expectComposerText(visibleComposerLocator(page), "first draft");
+  } finally {
+    await project.cleanup();
+  }
+});
+
 test.describe("Switching between workspaces", () => {
   test("previous and next traverse every visible workspace while digit shortcuts stop at nine", async ({
     page,
@@ -336,10 +433,11 @@ test.describe("Switching between workspaces", () => {
       await test.step("holding the modifier cycles without eager switching and commits on release", async () => {
         const hud = await holdSwitcherOpen(page);
         try {
-          // Web hold mode advertises the web cycle key (`) and Release Alt.
+          // The web shortcut uses the platform label for Alt.
           const footer = hud.getByTestId("workspace-switcher-footer");
           await expect(footer).toContainText("`");
-          await expect(footer).toContainText("Release Alt");
+          const mac = await page.evaluate(isMacUserAgent);
+          await expect(footer).toContainText(mac ? "Release ⌥" : "Release Alt");
           expect(await readSwitcherRowIds(page)).toEqual([delta, gamma, beta, alpha]);
           await expect(hud).toHaveAttribute("tabindex", "-1");
           await expectHighlightedRow(hud, switcherRow(hud, gamma));

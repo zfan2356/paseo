@@ -31,6 +31,12 @@ export function createPointerCapabilitiesSource(
   const finePointerQuery = matchMedia?.(FINE_POINTER_QUERY) ?? null;
   const touchScreenQuery = matchMedia?.(TOUCH_SCREEN_QUERY) ?? null;
   const touchPrimaryPointerQuery = matchMedia?.(TOUCH_PRIMARY_POINTER_QUERY) ?? null;
+  // A retained workspace can add hundreds of controls. Keep one browser listener per query.
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of Array.from(listeners)) listener();
+  };
+  const queries = [finePointerQuery, touchScreenQuery, touchPrimaryPointerQuery];
   let snapshot: PointerCapabilities = { finePointer: false, touchScreen: false };
 
   return {
@@ -44,13 +50,13 @@ export function createPointerCapabilitiesSource(
       return snapshot;
     },
     subscribe(onChange) {
-      finePointerQuery?.addEventListener("change", onChange);
-      touchScreenQuery?.addEventListener("change", onChange);
-      touchPrimaryPointerQuery?.addEventListener("change", onChange);
+      if (listeners.size === 0) {
+        for (const query of queries) query?.addEventListener("change", notify);
+      }
+      listeners.add(onChange);
       return () => {
-        finePointerQuery?.removeEventListener("change", onChange);
-        touchScreenQuery?.removeEventListener("change", onChange);
-        touchPrimaryPointerQuery?.removeEventListener("change", onChange);
+        if (!listeners.delete(onChange) || listeners.size > 0) return;
+        for (const query of queries) query?.removeEventListener("change", notify);
       };
     },
   };

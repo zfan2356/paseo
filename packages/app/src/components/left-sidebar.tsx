@@ -1,5 +1,5 @@
 import { sidebarMaterialColor } from "@/fork/materials/sidebar-color";
-import { MATERIAL_SLOTS, materialPathRef } from "@/fork/materials/slots";
+import { MATERIAL_SLOTS, useMaterialPathRef } from "@/fork/materials/slots";
 import { SegmentedControl, type SegmentedControlOption } from "@/components/ui/segmented-control";
 import {
   useSessionNavigationPreferences,
@@ -346,6 +346,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
   );
 
   const isDocked = leading.placement === "dock";
+  const materialPathRef = useMaterialPathRef("sidebar", isDocked);
   const isOverlay = leading.placement === "overlay";
   const sidebarSurface = resolveLeadingSidebarSurface(leading.placement);
   const sidebarSurfaceStyles = getSidebarSurfaceStyles(sidebarSurface);

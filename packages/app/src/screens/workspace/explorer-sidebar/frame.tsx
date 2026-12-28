@@ -1,3 +1,4 @@
+import { useMaterialPathRef } from "@/fork/materials/slots";
 import { shouldMountExplorerContent } from "@/mobile-panels/model";
 import { isNative } from "@/constants/platform";
 import { usePanelStore } from "@/stores/panel-store";
@@ -73,6 +74,7 @@ function ExplorerFrameBase({
     ? shouldMountExplorerContent({ defer: isNative, requested, previewReady })
     : active;
   const resizeEnabled = isWorkspaceActive && dockOpen;
+  const materialPathRef = useMaterialPathRef("explorer", resizeEnabled);
   const { gesture, gestureRef } = useCloseFileExplorerGesture(isWorkspaceActive && overlay);
   const resize = useWorkspaceLayoutStore((state) => state.resizeExplorerSidebar);
   const resolvedWidth = trailing.width;
@@ -130,7 +132,7 @@ function ExplorerFrameBase({
             resizeHandleTestID="workspace-explorer-sidebar-resize-handle"
             divider={dockOpen}
           >
-            <View style={contentStyle}>
+            <View ref={materialPathRef} style={contentStyle}>
               <MountOnFirstUse key={persistenceKey} needed={contentNeeded}>
                 <SidebarSurfaceProvider surface={sidebarSurface}>{children}</SidebarSurfaceProvider>
               </MountOnFirstUse>

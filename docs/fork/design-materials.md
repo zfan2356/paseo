@@ -21,11 +21,11 @@ layer does not override text-input placeholder colors.
 
 Selectors target fork slots only. Inside a slot they may use generic elements (`div`, `svg`, `textarea`, `[role="button"]`), never an upstream `testID` or a path of upstream components. When you need a new surface, add a slot to `MATERIAL_SLOTS`, set it on the shared primitive, and add the selector. Don't style a surface by its upstream DOM path: upstream refactors silently break it.
 
-For shell ancestors, restrict `:has()` to `[data-material-path]`. A bare `div:has()`
-or `*:has()` makes Chromium restyle long transcripts when a sidebar hover changes
-the shared stylesheet. Keep `materialPathRef` on the sidebar, panel frame, workspace
-row, dock divider and settings root. The marker only identifies candidate wrappers.
-The live slot and resize handle still determine which styles apply.
+Mark shell ancestors with `useMaterialPathRef`. A selector that searches the
+whole panel for descendants can make Chromium revisit all retained transcripts
+when hovering a sidebar row changes the shared stylesheet. The sidebar, panel
+frame, workspace row, active docked Explorer and settings root each mark their
+own path. A shared wrapper keeps its marker until the last matching slot leaves.
 
 ## Elevation
 
@@ -57,12 +57,12 @@ On wide web and desktop layouts the sidebar material is the window's floor and t
 
 - **Floor.** The pinned sidebar, the docked Explorer and the gaps beside the panel share `--paseo-floor`: the sidebar material with `MATERIAL.panel.floorShade` black mixed in, so the panel reads as raised in both schemes. On Electron macOS the sidebar material is translucent over window vibrancy. Elsewhere it is the opaque `surfaceSidebar`.
 - **Panel.** The workspace (tabs and panes) is one panel filled with opaque `MATERIAL.<scheme>.content`. Its top and bottom edges always touch the window; on Electron macOS the window's own corners round the side that meets the window. Beside each docked sidebar it keeps `MATERIAL.panel.inset` (8px), `MATERIAL.panel.radius` (12px) on the two corners on that side, `MATERIAL.panel.border` on that edge and `MATERIAL.panel.shadow`.
-- **Explorer.** While the Explorer is docked open, the `panel` slot and every layer down to the `workspace-row` slot go clear, and the `workspace-column` slot takes the panel's fill, corners, border and shadow. The Explorer's tab rail, Files and Changes keep upstream `surfaceSidebar` in code; the stylesheet sets `--colors-surface-sidebar: transparent` inside the Explorer, so every surface that reads it lets the floor through once. Its glass `header` goes clear too. The Explorer's resize separator renders only while it is docked open on the active workspace, so the stylesheet uses it as the open-state signal instead of a hook.
+- **Explorer.** While the Explorer is docked open, the `panel` slot and every layer down to the `workspace-row` slot go clear, and the `workspace-column` slot takes the panel's fill, corners, border and shadow. The Explorer's tab rail, Files and Changes keep upstream `surfaceSidebar` in code; the stylesheet sets `--colors-surface-sidebar: transparent` inside the Explorer, so every surface that reads it lets the floor through once. Its glass `header` goes clear too. The same condition that enables the active docked Explorer's resize handle marks its ancestors with `data-material-has-explorer`.
 - **No dividing line.** The pinned sidebar has no right border, and the Explorer's resize handle draws no line. The floor and the panel edge separate the regions.
 - **Resize handles.** Each handle's hit area centres on its 8px gap, where the panel edge reads as the divider, and covers the whole gap. The sidebar handle is the sidebar slot's last child. Two things hide its outer half: the docked panel's `overflow: hidden` in upstream `mobile-panels/presentation.tsx`, and the workspace branch, which comes later in the DOM and paints over it (react-native-web gives every view `z-index: 0`, so raising the handle's `z-index` cannot escape its ancestors). The stylesheet switches the sidebar's ancestors to `overflow: visible`, and sets `pointer-events: none` on the panel frame and its wrappers with `auto` on the panel itself, so pointers in the gap fall through to the handle. Don't fix it with `z-index` on the sidebar branch: that hides the panel's shadow on the sidebar.
 - **Slots.** `panel-frame` and `panel` come from `WorkspacePanel` in `app/_layout.tsx`; `sidebar` is set on the pinned sidebar in `left-sidebar.tsx`; `workspace-row` is the row holding the workspace column and the Explorer in `workspace-screen.tsx`. Both wrappers always render and only their slots change, so toggling focus mode or the sidebar never remounts the workspace.
 - **Settings.** The desktop settings screen carries the `settings` slot and takes the same skeleton inside the workspace panel: the panel and its wrappers go clear, the settings navigation sits on the floor with no right border, and the detail pane floats off it with the panel's gap, corners, border and shadow. The stylesheet reaches the two halves as `[role="navigation"]` and the last child of the settings row.
-- **Pinned detection.** The left inset, corners, border and shadow apply under `html:has([data-material="sidebar"])`. A collapsed sidebar switches to the overlay presentation, which carries no `sidebar` slot, so the panel goes flush without an extra hook.
+- **Pinned detection.** The left inset, corners, border and shadow apply under `html[data-material-has-sidebar]`. The overlay sidebar leaves the path unmarked so the panel goes flush.
 
 | State                                | Behavior                                                                                         |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------ |

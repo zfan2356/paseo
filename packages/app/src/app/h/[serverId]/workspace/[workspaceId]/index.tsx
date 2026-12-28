@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { VisibleChatContext } from "@/fork/workspace-switch/context";
+import { use, memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
-import { RetainedPanel } from "@/components/retained-panel";
+import { WorkspaceSlot } from "@/fork/workspace-switch/panel";
 import { ShellLayoutFreezeBoundary } from "@/shell-layout/provider";
 import { useHasHydratedWorkspaces, useWorkspaceExists } from "@/stores/session-store-hooks";
 import { useDirectoryDemand } from "@/hooks/use-directory-demand";
@@ -61,6 +62,7 @@ function WorkspaceDeckImpl({
   "use no memo";
 
   const models = useWorkspaceScreenModels(activeSelection);
+  const visibleChat = use(VisibleChatContext);
   const activeSelectionKey = activeSelection?.key ?? null;
   const [retentionState, setRetentionState] = useState(() => ({
     activeKey: activeSelectionKey,
@@ -137,6 +139,10 @@ function WorkspaceDeckImpl({
     return () => clearTimeout(timeout);
   }, [activeSelection, currentRetainedSelections, reconciliationNow, slots]);
 
+  const visibleSelection =
+    activeSelection && visibleChat && renderedSelections.includes(visibleChat)
+      ? visibleChat
+      : activeSelection;
   return (
     <RenderProfile id="WorkspaceDeck">
       <View style={styles.deck}>
@@ -149,6 +155,7 @@ function WorkspaceDeckImpl({
               workspace={workspace}
               model={models.get(workspace)}
               active={active}
+              visible={workspace === visibleSelection}
               onUnmountInactive={unmountWorkspaceSelection}
             />
           );
@@ -160,17 +167,19 @@ function WorkspaceDeckImpl({
 
 const WorkspaceDeck = memo(WorkspaceDeckImpl);
 
-function WorkspaceDeckEntry({
+const WorkspaceDeckEntry = memo(function WorkspaceDeckEntry({
   slotKey,
   workspace,
   model,
   active,
+  visible,
   onUnmountInactive,
 }: {
   slotKey: string;
   workspace: WorkspaceRef;
   model: WorkspaceScreenModel;
   active: boolean;
+  visible: boolean;
   onUnmountInactive: (selection: WorkspaceRef) => void;
 }) {
   const hasHydratedWorkspaces = useHasHydratedWorkspaces(workspace.serverId);
@@ -199,14 +208,16 @@ function WorkspaceDeckEntry({
   }
 
   return (
-    <RetainedPanel
+    <WorkspaceSlot
+      workspace={workspace}
       active={active}
+      visible={visible}
       testID={`workspace-deck-entry-${workspace.serverId}:${workspace.workspaceId}`}
     >
       <ShellLayoutFreezeBoundary frozen={!active}>{workspaceScreen}</ShellLayoutFreezeBoundary>
-    </RetainedPanel>
+    </WorkspaceSlot>
   );
-}
+});
 
 const styles = StyleSheet.create({
   deck: {

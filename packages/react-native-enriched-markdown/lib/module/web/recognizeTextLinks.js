@@ -46,6 +46,9 @@ function transform(node, textRegex, codeRegex) {
     const result = [];
     let offset = 0;
     textRegex.lastIndex = 0;
+    // Most text runs contain no links. Avoid cloning the combined matcher for each run.
+    if (!textRegex.test(content)) return [node];
+    textRegex.lastIndex = 0;
     for (const match of content.matchAll(textRegex)) {
       const start = match.index ?? 0;
       const matched = match[0];

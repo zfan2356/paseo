@@ -544,7 +544,10 @@ export function AgentConversationPanel() {
   );
 
   return (
-    <RetainedChatContent>
+    <RetainedChatContent
+      workspace={workspace}
+      agentId={host === "main" ? resolveConversationAgentId(target) : undefined}
+    >
       <View testID="conversation-surface-agent" style={styles.container}>
         <AgentPanelContent
           serverId={workspace.serverId}

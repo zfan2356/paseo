@@ -11,7 +11,7 @@ export function workspaceChromeSlot(activeTab: { kind: string } | null | undefin
 function publishParentHeight(event: LayoutChangeEvent, property: string): void {
   // react-native-web exposes the measured element as nativeEvent.target.
   const target = (event.nativeEvent as unknown as { target?: unknown }).target;
-  if (target instanceof HTMLElement) {
+  if (target instanceof HTMLElement && event.nativeEvent.layout.height > 0) {
     target.parentElement?.style.setProperty(property, `${event.nativeEvent.layout.height}px`);
   }
 }
@@ -30,7 +30,9 @@ export function useComposerClearanceRef(centered: boolean) {
 
     const property = "--paseo-composer-clearance";
     const measure = () => {
-      const height = `${composer.getBoundingClientRect().height}px`;
+      const measured = composer.getBoundingClientRect().height;
+      if (measured === 0) return;
+      const height = `${measured}px`;
       if (dock.style.getPropertyValue(property) !== height)
         dock.style.setProperty(property, height);
     };

@@ -26,6 +26,10 @@ class FakeMediaQueryList {
     this.listeners.delete(listener);
   }
 
+  get listenerCount() {
+    return this.listeners.size;
+  }
+
   setMatches(matches: boolean) {
     this.matches = matches;
     for (const listener of this.listeners) listener();
@@ -54,6 +58,21 @@ function createFakeDisplay(initial: {
 }
 
 describe("pointer capabilities", () => {
+  it("shares each browser listener across retained chats until the final unsubscribe", () => {
+    const { queries, matchMedia } = createFakeDisplay({ finePointer: true, touchScreen: false });
+    const source = createPointerCapabilitiesSource(matchMedia);
+    const seen: string[] = [];
+    const first = source.subscribe(() => seen.push("first"));
+    const second = source.subscribe(() => seen.push("second"));
+    for (const query of Object.values(queries)) expect(query.listenerCount).toBe(1);
+    queries.finePointer.setMatches(false);
+    first();
+    queries.touchPrimaryPointer.setMatches(true);
+    second();
+    expect(seen).toEqual(["first", "second", "second"]);
+    for (const query of Object.values(queries)) expect(query.listenerCount).toBe(0);
+  });
+
   it("reports a hybrid touch laptop as both a fine pointer and a touch screen", () => {
     const display = createFakeDisplay({ finePointer: true, touchScreen: true });
     const source = createPointerCapabilitiesSource(display.matchMedia);

@@ -8,7 +8,6 @@ type MaterialLevel = typeof MATERIAL.glass;
 type Scheme = Theme["colorScheme"];
 // Fixed-size glyphs only; a percentage-sized svg (a scrim or fill) takes its box from its parent.
 const ICON = 'svg:not([width$="%"])';
-const SHELL_PATH = "[data-material-path]";
 
 function elevationCss(root: string, scheme: Scheme, material: MaterialLevel): string {
   const palette = MATERIAL[scheme];
@@ -42,7 +41,7 @@ function elevationCss(root: string, scheme: Scheme, material: MaterialLevel): st
 function skeletonCss(root: string, scheme: Theme["colorScheme"], surfaceSidebar: string): string {
   const { panel } = MATERIAL;
   const sidebarMaterial = `var(--paseo-sidebar-material, ${surfaceSidebar})`;
-  const pinned = `${root}:has([data-material="sidebar"])`;
+  const pinned = `${root}[data-material-has-sidebar]`;
   return `
     ${root} { --paseo-floor: color-mix(in srgb, ${sidebarMaterial}, black ${panel.floorShade[scheme]}%); }
     ${root} [data-material="sidebar"] { background: var(--paseo-floor) !important; border-right-width: 0 !important; }
@@ -60,8 +59,8 @@ function skeletonCss(root: string, scheme: Theme["colorScheme"], surfaceSidebar:
       transform: translateX(calc(50% + ${panel.inset / 2}px));
     }
     ${root} [data-material="dock-divider"] { background: transparent !important; }
-    ${pinned} ${SHELL_PATH}:has([data-material="sidebar"]):not(:has([data-material="panel-frame"])) { overflow: visible; }
-    ${pinned} ${SHELL_PATH}:has([data-material="panel-frame"]):not(:has([data-material="sidebar"])),
+    ${pinned} [data-material-has-sidebar]:not([data-material-has-frame]) { overflow: visible; }
+    ${pinned} [data-material-has-frame]:not([data-material-has-sidebar]),
     ${pinned} [data-material="panel-frame"] { pointer-events: none; }
     ${root} [data-material="panel"] { pointer-events: auto; }
     ${explorerCss(root, scheme)}
@@ -69,24 +68,21 @@ function skeletonCss(root: string, scheme: Theme["colorScheme"], surfaceSidebar:
   `;
 }
 
-// The docked Explorer sits on the floor like the pinned sidebar, so only the workspace column
-// floats. Its resize separator renders only while the Explorer is docked open on the active
-// workspace, which makes it the open-state signal. The panel and every layer down to the
-// workspace row go clear; the column takes the panel's fill, corners, border and shadow.
+// An active docked Explorer marks its ancestors. The workspace column takes the panel's
+// fill and corners while the Explorer sits on the floor beside it.
 function explorerCss(root: string, scheme: Scheme): string {
   const { panel } = MATERIAL;
   const row = '[data-material="workspace-row"]';
   const column = `${row} > [data-material="workspace-column"]`;
   const separator = '[role="separator"][aria-orientation="vertical"]';
-  // The row's other children include the workspace portal host; only the one holding the
-  // separator is the Explorer. `:has()` does not nest, so the open check spells it out.
-  const explorer = `${column} ~ ${SHELL_PATH}:has(${separator})`;
-  const panelOpen = `[data-material="panel"]:has(${column} ~ * ${separator})`;
+  // Only the active docked Explorer marks its path to the panel.
+  const explorer = `${column} ~ [data-material-has-explorer]`;
+  const panelOpen = `[data-material="panel"][data-material-has-explorer]`;
   const open = `${root} ${panelOpen}`;
-  const pinned = `${root}:has([data-material="sidebar"]) ${panelOpen}`;
+  const pinned = `${root}[data-material-has-sidebar] ${panelOpen}`;
   return `
     ${open} { background: transparent; border-radius: 0; border-left: 0; box-shadow: none; overflow: visible; }
-    ${open} ${SHELL_PATH}:has(${row}), ${open} ${row} { background: transparent !important; }
+    ${open} [data-material-has-row], ${open} ${row} { background: transparent !important; }
     ${open} ${column} {
       margin-right: ${panel.inset}px; background: ${MATERIAL[scheme].content}; overflow: hidden;
       border-top-right-radius: ${panel.radius}px; border-bottom-right-radius: ${panel.radius}px;
@@ -97,7 +93,7 @@ function explorerCss(root: string, scheme: Scheme): string {
       border-left: ${panel.border[scheme]};
     }
     ${open} ${explorer} { --colors-surface-sidebar: transparent; }
-    ${open} ${explorer} ${SHELL_PATH}:has(${separator}) { background: transparent !important; overflow: visible; }
+    ${open} ${explorer} [data-material-has-explorer] { background: transparent !important; overflow: visible; }
     ${open} ${explorer} [data-material="header"] { background: transparent !important; backdrop-filter: none; }
     ${open} ${explorer} [data-material="dock-divider"] ~ * > ${separator},
     ${open} ${explorer} [data-material="dock-divider"] ~ ${separator} {
@@ -113,11 +109,11 @@ function settingsCss(root: string, scheme: Scheme): string {
   const { panel } = MATERIAL;
   const settings = '[data-material="settings"]';
   return `
-    ${root} [data-material="panel-frame"]:has(${settings}) { padding-left: 0; }
-    ${root} [data-material="panel"]:has(${settings}) {
+    ${root} [data-material="panel-frame"][data-material-has-settings] { padding-left: 0; }
+    ${root} [data-material="panel"][data-material-has-settings] {
       background: transparent; border-radius: 0; border-left: 0; box-shadow: none;
     }
-    ${root} [data-material="panel"] ${SHELL_PATH}:has(${settings}), ${root} ${settings} { background: transparent !important; }
+    ${root} [data-material="panel"] [data-material-has-settings], ${root} ${settings} { background: transparent !important; }
     ${root} ${settings} > * > [role="navigation"] { background: transparent !important; border-right-width: 0 !important; }
     ${root} ${settings} > * > :last-child {
       margin-left: ${panel.inset}px; background: ${MATERIAL[scheme].content}; overflow: hidden;
@@ -137,7 +133,7 @@ function composerPillCss(root: string, scheme: Scheme): string {
   // pill height. Pad the scroller by the shadow's reach and pull it back with negative margins, so
   // the shadow keeps the pill's radius instead of being cut to its bounding box.
   const room = hint.shadowReach;
-  const scroller = `${tracks} :has(> * > * > [role="button"]):not([role="button"], [role="button"] *)`;
+  const scroller = `${tracks} [data-material="track-scroller"]`;
   return `
     ${scroller} {
       padding: ${room.top}px ${room.side}px ${room.bottom}px;
@@ -187,6 +183,12 @@ function MaterialStyles({
         ${root} [data-material="chat-find"] { transform: translateY(var(--paseo-chrome-clearance, 0px)); }
         ${root} [data-material="dock-composer"] { position: absolute; bottom: 0; }
         ${root} [data-material="dock"] [data-material="scroll-controls"], ${root} [data-material="dock"] [data-material="composer-tracks"] { transform: translateY(calc(-1 * var(--paseo-composer-clearance, 0px))); }
+        /* Paint containment clips outside markers without room for the number and its indent. */
+        @supports (overflow-clip-margin: 5em) {
+          [data-material="transcript"] .enrm-text > :is(ol, ul) > li {
+            content-visibility: auto; contain-intrinsic-block-size: auto 1lh; overflow-clip-margin: 5em;
+          }
+        }
         ${root} [data-material="transcript-content"]::before {
           content: ""; display: block; flex-shrink: 0; height: calc(var(--paseo-chrome-clearance, 0px) + 40px);
         }

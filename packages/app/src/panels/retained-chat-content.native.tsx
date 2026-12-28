@@ -1,3 +1,4 @@
+import type { WorkspaceRef } from "@/workspace/ref";
 import type { ReactNode } from "react";
 
 /**
@@ -6,6 +7,12 @@ import type { ReactNode } from "react";
  * refs, which changes Fabric ownership (docs/mobile-panels.md). Activity-gated
  * work already stops through the retained-panel signal.
  */
-export function RetainedChatContent({ children }: { children: ReactNode }) {
+export function RetainedChatContent({
+  children,
+}: {
+  children: ReactNode;
+  workspace?: WorkspaceRef;
+  agentId?: string;
+}) {
   return children;
 }

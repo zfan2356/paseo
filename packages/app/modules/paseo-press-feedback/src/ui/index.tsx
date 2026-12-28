@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from "react";
 import type { GestureResponderEvent } from "react-native";
 import { commitsPressOnPointerDown } from "@/constants/touch-timing";
-import { isNative } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { isMousePress } from "@/keyboard";
 import { useGetLeadingPresentation, useIsLeadingDocked } from "@/shell-layout/provider";
@@ -33,10 +33,13 @@ export function useWorkspaceRowPress({
         mouse: isMousePress(event),
         sidebar: getLeadingPresentation(),
       });
+      // Focusing a different row forces a synchronous layout of the outgoing editor during blur.
+      // A click on the current row still takes focus for keyboard navigation.
+      if (opensNow && isWeb && !selected) event.preventDefault();
       if (opensNow) onPress();
       return opensNow;
     },
-    [getLeadingPresentation, onPress],
+    [getLeadingPresentation, onPress, selected],
   );
   const handlePress = useCallback(() => {
     const cancelled = didLongPressRef?.current ?? false;
