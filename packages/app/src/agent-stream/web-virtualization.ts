@@ -6,7 +6,9 @@ import {
   getMountedRecentStreamItems,
 } from "./history-window";
 
-export const DEFAULT_WEB_PARTIAL_VIRTUALIZATION_THRESHOLD = 100;
+// An open chat grows beyond its initial history window. Virtualize that overflow before
+// offscreen replies start competing with input and streaming for layout time.
+export const DEFAULT_WEB_PARTIAL_VIRTUALIZATION_THRESHOLD = DEFAULT_MOUNTED_RECENT_STREAM_ITEMS;
 export const DEFAULT_WEB_MOUNTED_RECENT_STREAM_ITEMS = DEFAULT_MOUNTED_RECENT_STREAM_ITEMS;
 // Collapsed tool rows are about 40px, so this stays past a desktop viewport.
 // Opening a long run mounts that tail and virtualizes the older rows.

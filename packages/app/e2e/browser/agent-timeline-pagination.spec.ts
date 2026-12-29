@@ -1,6 +1,10 @@
 import { expect, test } from "../support/fixtures";
 import { chatOutlineRail, expectChatOutlinePrompts } from "../support/helpers/chat-outline";
-import { openAgentChat, openAgentRoute } from "../support/helpers/mock-agent";
+import {
+  openAgentChat,
+  openAgentRoute,
+  seedMockAgentWorkspace,
+} from "../support/helpers/mock-agent";
 import {
   withSpokenTimeline,
   captureSpokenTimeline,
@@ -47,6 +51,7 @@ import {
   useChatDisplay,
   userNavigatesTimelineToHistoryStartWithKeyboard,
   userScrollsTimelineToHistoryStart,
+  waitForTimelineGeometryToSettle,
 } from "../support/helpers/timeline-pagination";
 
 test.describe("Agent timeline pagination", () => {
@@ -245,6 +250,51 @@ test.describe("Agent timeline pagination", () => {
       await history.expectRequestedPages(2);
       await expectTimelineAtHistoryStart(page);
       await expect(page.getByTestId("load-older-history-spinner")).toBeVisible();
+    } finally {
+      await agent.cleanup();
+    }
+  });
+
+  test("a single growing desktop chat releases offscreen replies and keeps them reachable", async ({
+    page,
+  }) => {
+    const first = "Review the first report";
+    const agent = await seedMockAgentWorkspace({
+      repoPrefix: "growing-chat-",
+      title: "Growing chat",
+      initialPrompt: first,
+      featureValues: {
+        mockAssistantResponse: Array.from(
+          { length: 12 },
+          (_, index) =>
+            `- **Finding ${index}** with a [source](https://example.com) and _details_.`,
+        ).join("\n"),
+      },
+    });
+    try {
+      await agent.client.waitForFinish(agent.agentId, 15_000);
+      await openAgentChat(page, agent);
+      await expectTimelinePromptVisible(page, first);
+      // Grow the same open viewport. A reload only mounts a recent slice and masks this case.
+      const last = 26;
+      for (let turn = 2; turn <= last; turn++) {
+        await agent.client.sendAgentMessage(agent.agentId, `Report ${turn}`);
+        await agent.client.waitForFinish(agent.agentId, 15_000);
+      }
+      const scroll = page.getByTestId("agent-chat-scroll");
+      const newest = scroll.getByText(`Report ${last}`, { exact: true });
+      await expect(newest).toBeInViewport();
+      await waitForTimelineGeometryToSettle(page);
+      await expectTimelinePromptNotMounted(page, first);
+      await userScrollsTimelineToHistoryStart(page);
+      await expect(scroll.getByText(first, { exact: true })).toBeInViewport();
+      await page.getByRole("button", { name: "Scroll to bottom" }).click();
+      await expect(newest).toBeInViewport();
+      await waitForTimelineGeometryToSettle(page);
+      await agent.client.sendAgentMessage(agent.agentId, "Final report");
+      await agent.client.waitForFinish(agent.agentId, 15_000);
+      await expect(scroll.getByText("Final report", { exact: true })).toBeInViewport();
+      await expectTimelinePromptNotMounted(page, first);
     } finally {
       await agent.cleanup();
     }

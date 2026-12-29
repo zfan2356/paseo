@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StreamItem } from "@/types/stream";
 import { projectPluginTimelineItems } from "@/plugins/timeline/projection";
-import { findMountedWindowStart } from "./history-window";
+import { DEFAULT_MOUNTED_RECENT_STREAM_ITEMS, findMountedWindowStart } from "./history-window";
 import { buildAgentStreamRenderModel } from "./model";
 import { MAX_MOUNTED_WEB_WINDOW_ITEMS } from "./web-virtualization";
 
@@ -124,6 +124,32 @@ describe("buildAgentStreamRenderModel", () => {
     expect(model.segments.historyMounted.length).toBeGreaterThan(0);
     expect(model.segments.liveHead.map((item) => item.id)).toEqual(["live-a"]);
     expect(model.history).not.toContain(head[0]);
+  });
+
+  it("keeps an open desktop chat on the same recent window as a reopened chat", () => {
+    const tail: StreamItem[] = [];
+    for (let turn = 0; turn < 24; turn++) {
+      tail.push(userMessage(`u${turn}`, turn * 2), assistantMessage(`a${turn}`, turn * 2 + 1));
+    }
+    const input = {
+      isTurnActive: false,
+      activeTurnStartedAt: null,
+      tail,
+      head: [],
+      platform: "web" as const,
+      isMobileBreakpoint: false,
+    };
+    const desktop = buildAgentStreamRenderModel(input);
+    expect(desktop.segments.historyVirtualized).toHaveLength(
+      tail.length - DEFAULT_MOUNTED_RECENT_STREAM_ITEMS,
+    );
+    expect(desktop.segments.historyMounted).toEqual(
+      tail.slice(-DEFAULT_MOUNTED_RECENT_STREAM_ITEMS),
+    );
+    expect(desktop.history).toEqual(tail);
+    expect(
+      buildAgentStreamRenderModel({ ...input, isMobileBreakpoint: true }).segments.historyMounted,
+    ).toEqual(tail);
   });
 
   it("virtualizes a desktop web turn that runs past the mounted cap", () => {
