@@ -382,6 +382,30 @@ describe("desktop packaging", () => {
     expect(masReceived).toEqual([masOpts]);
   });
 
+  it("rejects shell changes in a local renderer refresh even when the UI matches", () => {
+    const { verifyPayload } = requireFromTest(join(packageRoot, "e2e", "local-renderer.js"));
+    const root = mkdtempSync(join(tmpdir(), "paseo-renderer-update-"));
+    try {
+      const installed = join(root, "installed");
+      const candidate = join(root, "candidate");
+      const build = join(root, "build");
+      for (const bundle of [installed, candidate, build]) {
+        const ui = join(bundle, "Contents/Resources/app-dist");
+        mkdirSync(ui, { recursive: true });
+        writeFileSync(join(ui, "index.html"), bundle === installed ? "old" : "new");
+        writeFileSync(join(bundle, "Contents/Resources/app.asar"), "same");
+      }
+      verifyPayload(installed, candidate, build);
+      writeFileSync(join(candidate, "Contents/Resources/app.asar"), "drift");
+      expect(() => verifyPayload(installed, candidate, build)).toThrow(/app.asar/);
+      writeFileSync(join(candidate, "Contents/Resources/app.asar"), "same");
+      writeFileSync(join(candidate, "Contents/Resources/app-dist/index.html"), "stale");
+      expect(() => verifyPayload(installed, candidate, build)).toThrow(/index.html/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("verifies signed macOS entitlements and live ad-hoc addon dlopen behavior in packaged smoke", () => {
     const smoke = requireFromTest(join(packageRoot, "e2e", "packaged-app-smoke.js")) as {
       assertDarwinSigningAndLibraryValidation: (

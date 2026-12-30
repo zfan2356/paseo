@@ -1320,7 +1320,26 @@ function assertLinuxDesktopIdentity(appPath) {
   }
 }
 
-async function smokePackagedDesktopApp({
+async function smokePackagedDesktopApp(options) {
+  assertLinuxDesktopIdentity(options.appPath);
+  assertDarwinSigningAndLibraryValidation(options.appPath);
+  return smokeVerifiedDesktopApp(options);
+}
+
+async function smokeLocalRendererUpdate(appPath, build) {
+  const { verifyLocalRenderer } = require("./local-renderer.js");
+  const verifyRenderer = verifyLocalRenderer(appPath, build);
+  for (const suffix of ["", " (GPU)", " (Renderer)", " (Plugin)"]) {
+    const helper = getMacHelperBundlePath(appPath, suffix);
+    assertDarwinHardenedRuntimeFlag(helper, path.basename(helper), spawnSync);
+  }
+  console.log(
+    "Local renderer update only. Release signing and notarization require the release smoke.",
+  );
+  return smokeVerifiedDesktopApp({ appPath, verifyRenderer });
+}
+
+async function smokeVerifiedDesktopApp({
   appPath,
   executablePath = getExecutablePath(appPath),
   launchArgs = [],
@@ -1329,8 +1348,6 @@ async function smokePackagedDesktopApp({
   prepareUserData,
 }) {
   assertExecutable(executablePath, "Packaged app executable");
-  assertLinuxDesktopIdentity(appPath);
-  assertDarwinSigningAndLibraryValidation(appPath);
   await smokeColdCliDaemonStart({ appPath });
 
   const userData = createTempDir("paseo-smoke-user-data-");
@@ -1449,6 +1466,7 @@ async function smokePackagedDesktopApp({
 module.exports = {
   assertDarwinSigningAndLibraryValidation,
   smokePackagedDesktopApp,
+  smokeLocalRendererUpdate,
 };
 
 if (require.main === module) {

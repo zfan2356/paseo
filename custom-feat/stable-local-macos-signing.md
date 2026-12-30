@@ -31,5 +31,20 @@ rebuilds should keep their TCC grants.
   and must restore the **exact** original list afterwards — a malformed
   nested path there silently breaks Cursor's credential lookup.
 
+## Updating the renderer on an existing local install
+
+A local certificate lacks the Apple team identity that the release build uses
+for Library Validation. Keep the release smoke and its addon rejection test
+on the distribution path. On a Mac already running the hardened `Paseo Local`
+shell, you can validate a renderer-only refresh separately.
+
+Use a clean copy of the installed app with the new build's `app-dist` and
+re-sign the outer bundle with its original identity and metadata. Run
+`node packages/desktop/e2e/local-renderer.js <candidate.app> <fresh-build.app>`.
+The check pins the shell to `/Applications/Paseo.app`, requires an identical
+`app.asar` in all three bundles and verifies the loaded entry script during
+the packaged runtime smoke. A passing local result applies only to this Mac.
+A shell or permissions change needs a separate signing review.
+
 Install flow of the signed candidate is owned by
 [safe-local-macos-app-replacement.md](safe-local-macos-app-replacement.md).
